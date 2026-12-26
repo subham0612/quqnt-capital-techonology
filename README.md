@@ -1,0 +1,1 @@
+# quqnt-capital-techonology
