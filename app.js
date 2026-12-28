@@ -30,7 +30,7 @@ function Navigation() {
     window.addEventListener("qct:session", update);
     return () => window.removeEventListener("qct:session", update);
   }, []);
-  const navLinks = [["markets","Markets"],["india-markets","NSE / BSE"],["terminal","Terminal"],["strategy","QTC Algo"],["smc","SMC Lab"],["academy","Academy"]];
+  const navLinks = [["markets","Markets"],["india-markets","NSE / BSE"],["terminal","Terminal"],["strategy","Quant Algorithm"],["smc","SMC Lab"],["academy","Academy"]];
   return h("header", null,
     h("nav", null,
       h("a", {"className":"brand","href":"#home"},
@@ -63,55 +63,57 @@ function MarketTicker() {
 }
 
 function Hero() {
-  return h("section", {"className":"hero","id":"home"},
-    h("div", {"className":"hero-inner"},
-      h("div", null,
-        h("span", {"className":"kicker"}, "Global market intelligence"),
-        h("h1", null,
-          "Make sense of ",
-          h("em", null, "every market.")
-        ),
-        h("p", {"className":"lead"}, "A unified research workspace for Indian equities, global stocks, commodities, forex and digital assets."),
-        h("div", {"className":"actions"},
-          h("a", {"className":"btn","href":"#terminal"}, "Open Quant Terminal"),
-          h("button", {"className":"btn ghost","id":"joinBtn"}, "Create account")
-        ),
-        h("p", {"className":"market-note"}, "Research and education. No real-money trading or paid recommendations.")
-      ),
-      h("div", {"className":"hero-visual"},
-        h("div", {"className":"row"},
-          h("span", {"className":"kicker"}, "Explore global assets"),
-          h("span", {"className":"tag"}, "Multi-market")
-        ),
-        h("div", {"className":"map","aria-hidden":"true"},
-          h("div", {"className":"bar-group"},
-            h("i", {"style":{"height":"37%"}}),
-            h("i", {"style":{"height":"61%"}}),
-            h("i", {"style":{"height":"85%"}})
-          ),
-          h("div", {"className":"bar-group"},
-            h("i", {"style":{"height":"44%"}}),
-            h("i", {"style":{"height":"72%"}}),
-            h("i", {"style":{"height":"58%"}})
-          ),
-          h("div", {"className":"bar-group"},
-            h("i", {"style":{"height":"61%"}}),
-            h("i", {"style":{"height":"39%"}}),
-            h("i", {"style":{"height":"77%"}})
-          ),
-          h("div", {"className":"bar-group"},
-            h("i", {"style":{"height":"32%"}}),
-            h("i", {"style":{"height":"64%"}}),
-            h("i", {"style":{"height":"93%"}})
-          )
-        ),
-        h("div", {"className":"labels"},
-          h("span", null, "Equities"),
-          h("span", null, "Forex"),
-          h("span", null, "Commodities"),
-          h("span", null, "Crypto")
-        ),
-        h("p", {"className":"market-note"}, "Illustrative graphic, not market prices. Real provider charts are available in the terminal below.")
+  return h("section",{className:"hero genie-hero",id:"home"},
+    h("style",null,`
+    .genie-hero{background:#081221;isolation:isolate;overflow:hidden}
+    .genie-hero:before{content:"";position:absolute;inset:-25%;z-index:-2;background:radial-gradient(ellipse at 72% 45%,#1c4383 0%,transparent 37%),radial-gradient(ellipse at 34% 70%,#104550 0%,transparent 40%);animation:genieGlow 12s ease-in-out infinite alternate}
+    .genie-hero:after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(#5698d108 1px,transparent 1px),linear-gradient(90deg,#5698d108 1px,transparent 1px);background-size:52px 52px;mask-image:linear-gradient(90deg,transparent,#000)}
+    .genie-hero .hero-inner{padding-top:64px;padding-bottom:64px;min-height:520px;grid-template-columns:1fr .85fr;gap:32px}
+    .genie-copy h1{font-size:clamp(3.3rem,7vw,7rem);letter-spacing:-.075em;margin:18px 0 10px;line-height:.97}
+    .genie-copy h1 em{display:block;background:linear-gradient(110deg,#f4f8ff 0%,#87c6ff 46%,#51ecd4 100%);background-clip:text;-webkit-background-clip:text;color:transparent}
+    .genie-cycle{height:1.5em;position:relative;overflow:hidden;font-size:clamp(1.45rem,3.25vw,2.7rem);font-weight:780;color:#85daf7;letter-spacing:-.035em;margin:20px 0}
+    .genie-cycle span:not(.visually-hidden){position:absolute;left:0;top:0;opacity:0;white-space:nowrap;animation:genieWords 9s linear infinite}
+    .genie-cycle span:nth-of-type(2){animation-delay:3s}.genie-cycle span:nth-of-type(3){animation-delay:6s}
+    .genie-stage{position:relative;min-height:410px;display:grid;place-items:center;isolation:isolate;overflow:hidden;border-radius:32px;background:radial-gradient(ellipse at center,#17426888,transparent 68%)}
+    .genie-orbit{position:absolute;width:82%;aspect-ratio:1;border:1px dashed #6ccfff3d;border-radius:50%;animation:genieSpin 25s linear infinite}
+    .genie-orbit:before,.genie-orbit:after{content:"";position:absolute;background:#82e8ff;width:8px;height:8px;box-shadow:0 0 16px #82e8ff;border-radius:50%;top:11%;left:18%}.genie-orbit:after{left:auto;right:7%;top:71%;background:#57e5bb}
+    .genie-orbit.inner{width:65%;border:1px solid #5fb3ff26;animation-direction:reverse}
+    .genie-robot{position:relative;width:210px;height:275px;animation:genieFloat 4.5s ease-in-out infinite;filter:drop-shadow(0 18px 40px #50bfff46);z-index:2}
+    .genie-antenna{position:absolute;left:101px;top:0;width:8px;height:29px;background:linear-gradient(#93e8ff,#496f9a);border-radius:7px}
+    .genie-antenna:before{content:"";position:absolute;width:17px;height:17px;top:-5px;left:-4px;border-radius:50%;background:#98ffee;box-shadow:0 0 18px #60fce8}
+    .genie-head{position:absolute;top:24px;left:18px;width:174px;height:121px;border-radius:52px 52px 42px 42px;background:linear-gradient(155deg,#dff3ff,#6f9bc0 42%,#223d67 95%);border:1px solid #b0d6ff;box-shadow:inset 0 5px 8px #eef9ff75}
+    .genie-ear{position:absolute;top:60px;width:22px;height:48px;background:linear-gradient(#739bca,#2d476a);border:1px solid #9ac3e1;border-radius:15px}.genie-ear.l{left:5px}.genie-ear.r{right:5px}
+    .genie-visor{position:absolute;inset:29px 14px 22px;border-radius:26px;background:linear-gradient(145deg,#131f39,#050e1e);border:2px solid #9be4ff;box-shadow:inset 0 0 15px #206d9b,0 0 18px #2ca8ec66;display:flex;align-items:center;justify-content:space-evenly}
+    .genie-eye{height:16px;width:28px;border-radius:14px;background:#70f8ed;box-shadow:0 0 15px #65f7e6;animation:genieBlink 6s infinite}
+    .genie-torso{position:absolute;top:142px;left:41px;width:128px;height:105px;border-radius:29px 29px 48px 48px;background:linear-gradient(140deg,#b9d8ed,#4d79a6 60%,#253b61);border:1px solid #93c6f2;display:grid;place-items:center;z-index:2}
+    .genie-chest{display:flex;align-items:end;justify-content:center;gap:6px;height:54px;width:76px;background:#10223c;border:1px solid #8bd5ff;border-radius:13px;padding:10px;box-shadow:0 0 14px #6dc8ff50}
+    .genie-chest i{width:10px;background:#66eadb;border-radius:3px;height:35%;animation:genieBars 1.6s ease-in-out infinite alternate}.genie-chest i:nth-child(2){height:70%;animation-delay:-.8s}.genie-chest i:nth-child(3){height:95%;animation-delay:-.4s}
+    .genie-arm{position:absolute;top:153px;width:27px;height:75px;border:1px solid #8caed0;border-radius:18px;background:linear-gradient(90deg,#2d527e,#b0d6ef);z-index:1}.genie-arm.l{left:17px;transform:rotate(26deg)}.genie-arm.r{right:17px;transform:rotate(-26deg)}
+    .genie-beam{position:absolute;left:50%;top:240px;transform:translateX(-50%);width:98px;height:90px;background:linear-gradient(#72eaff80,transparent);clip-path:polygon(30% 0,70% 0,100% 100%,0 100%);filter:blur(5px)}
+    .genie-base{position:absolute;bottom:36px;width:58%;height:48px;border-radius:50%;background:radial-gradient(ellipse,#4de9e639 0%,#1761a826 50%,transparent 70%);border:2px solid #5be8eb65;box-shadow:0 0 35px #46d7f43b;animation:geniePulse 3s ease-in-out infinite}
+    .genie-float-card{position:absolute;z-index:3;background:#0b2034e8;border:1px solid #3a6f93;padding:9px 13px;border-radius:12px;color:#b6d9f2;font-size:12px;box-shadow:0 8px 22px #0005;animation:genieFloat 5s ease-in-out infinite}.genie-float-card strong{display:block;color:#e3f4ff;font-size:15px}.genie-float-card.one{top:19%;left:3%}.genie-float-card.two{right:3%;bottom:24%;animation-delay:-2s}.genie-float-card.three{bottom:6%;left:12%;animation-delay:-1s}
+    @keyframes genieGlow{to{transform:translate(5%,-4%) scale(1.12)}}@keyframes genieWords{0%,100%{opacity:0;transform:translateY(80%)}4%,29%{opacity:1;transform:translateY(0)}33%{opacity:0;transform:translateY(-75%)}}@keyframes genieFloat{0%,100%{translate:0 0}50%{translate:0 -13px}}@keyframes genieSpin{to{rotate:360deg}}@keyframes genieBlink{0%,45%,49%,100%{scale:1 1}47%{scale:1 .1}}@keyframes genieBars{to{height:25%}}@keyframes geniePulse{50%{box-shadow:0 0 55px #41d9ff77;scale:1.08}}
+    @media(max-width:850px){.genie-hero .hero-inner{grid-template-columns:1fr;padding-top:42px;padding-bottom:25px}.genie-stage{min-height:350px}.genie-copy h1{font-size:clamp(3.4rem,12vw,6rem)}.genie-float-card{font-size:11px}.genie-float-card strong{font-size:13px}.genie-stage .genie-orbit{max-width:400px}}
+    @media(prefers-reduced-motion:reduce){.genie-hero *, .genie-hero:before{animation:none!important}.genie-cycle span:first-of-type{opacity:1;transform:none}}
+    `),
+    h("div",{className:"hero-inner"},
+      h("div",{className:"genie-copy"},
+        h("span",{className:"kicker"},"Quant Capital Technology"),
+        h("h1",null,"Quant ",h("em",null,"Genie")),
+        h("div",{className:"genie-cycle","aria-label":"Track trends, check momentum, find setups"},...["Track market trends.","Check momentum.","Find potential setups."].map(x=>h("span",{key:x,"aria-hidden":"true"},x))),
+        h("p",{className:"lead"},"Explore Gold and Bitcoin with rule-based, multi-timeframe analysis. Quant Algorithm turns completed market candles into BUY, SELL or WAIT research signals."),
+        h("div",{className:"actions"},h("a",{className:"btn",href:"#strategy"},"Open Quant Algorithm"),h("a",{className:"btn ghost",href:"#terminal"},"Explore markets"),h("button",{className:"btn ghost",id:"joinBtn"},"Create account")),
+        h("p",{className:"market-note"},"Research and education only. Signals are not predictions or guaranteed returns.")),
+      h("div",{className:"genie-stage","aria-hidden":"true"},
+        h("div",{className:"genie-orbit"}),h("div",{className:"genie-orbit inner"}),h("div",{className:"genie-base"}),
+        h("div",{className:"genie-robot"},
+          h("div",{className:"genie-antenna"}),h("div",{className:"genie-ear l"}),h("div",{className:"genie-ear r"}),
+          h("div",{className:"genie-head"},h("div",{className:"genie-visor"},h("i",{className:"genie-eye"}),h("i",{className:"genie-eye"}))),
+          h("div",{className:"genie-arm l"}),h("div",{className:"genie-arm r"}),
+          h("div",{className:"genie-torso"},h("div",{className:"genie-chest"},h("i"),h("i"),h("i"))),h("div",{className:"genie-beam"})),
+        h("div",{className:"genie-float-card one"},"Market coverage",h("strong",null,"Gold · Bitcoin")),
+        h("div",{className:"genie-float-card two"},"Timeframes",h("strong",null,"1m → 1 month")),
+        h("div",{className:"genie-float-card three"},"Signal types",h("strong",null,"BUY / SELL / WAIT"))
       )
     )
   );
@@ -317,37 +319,36 @@ function MarketPulse() {
   );
 }
 
+const algoFrames=["1m","5m","15m","30m","45m","1h","2h","4h","8h","1D","1W","1M"];
 function GeneeLab() {
   return h("section", {"className":"section","id":"strategy"},
     h("div", {"className":"heading"},
       h("div", null,
         h("span", {"className":"kicker"}, "Systematic research"),
-        h("h2", null, "QTC Algo")
+        h("h2", null, "Quant Algorithm")
       ),
       h("div", {"className":"market-controls"},
         h("select", {"className":"input-dark","id":"strategyAsset","aria-label":"Strategy asset"},
           h("option", {"value":"XAUUSD"}, "Gold · XAU/USD"),
           h("option", {"value":"BTCUSD"}, "Bitcoin · BTC/USD")
         ),
-        h("select", {"className":"input-dark","id":"strategyTf","aria-label":"Candle interval"},
-          h("option", null, "5m"),
-          h("option", null, "15m"),
-          h("option", null, "1h")
+        h("select", {"className":"input-dark","id":"strategyTf","aria-label":"Candle interval",defaultValue:"5m"},
+          ...algoFrames.map(tf=>h("option",{key:tf,value:tf},tf==="1M"?"1 month":tf))
         ),
         h("span", {"className":"sample-tag","id":"strategySource"}, "DEMO · synthetic candles"),
         h("button", {"id":"fetchCandles","className":"btn ghost"}, "Fetch selected timeframe"),
-        h("button",{id:"fetchAllGenee",className:"btn",type:"button"},"Fetch all 3 timeframes")
+        h("button",{id:"fetchAllGenee",className:"btn",type:"button"},"Fetch all 12 timeframes")
       )
     ),
     h("div", {"className":"row","style":{"flexWrap":"wrap","marginBottom":"12px"}},
-      h("p", {"className":"small muted","id":"candleFeedStatus","role":"status","style":{"margin":0.0}}, "Provider connection requires owner sign-in and API setup."),
+      h("p", {"className":"small muted","id":"candleFeedStatus","role":"status","style":{"margin":0.0}}, "Provider connection requires owner sign-in and API setup. Daily, weekly and monthly signals use prior provider periods. Fetch all takes about 2 minutes."),
       h("label", {"className":"field-inline"},
         h("input", {"type":"checkbox","id":"autoCandles"}),
-        " Auto-refresh due timeframes (5 min check)"
+        " Auto-refresh selected timeframe (5 min check)"
       )
     ),
-    h("style",null,`.genee-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0 0 16px}.genee-card{cursor:pointer;text-align:left;color:#e7f1ff;background:#13243c;border:1px solid #344c6d;border-radius:12px;padding:16px;width:100%}.genee-card[aria-pressed=true]{border-color:#83bdff;background:#1a3353}.genee-card strong{display:block;font-size:26px;margin:9px 0}.genee-card small{display:block;line-height:1.45;color:#adbed5;overflow-wrap:anywhere}.genee-card .up{color:#38d9a0}.genee-card .down{color:#fa7288}@media(max-width:620px){.genee-cards{grid-template-columns:1fr}}`),
-    h("div",{className:"genee-cards","aria-label":"Timeframe signal cards"},...["5m","15m","1h"].map(tf=>h("button",{key:tf,id:"geneeCard"+tf,type:"button",className:"genee-card","aria-pressed":tf==="5m",onClick:()=>{const select=document.getElementById("strategyTf");if(select.value!==tf){select.value=tf;select.dispatchEvent(new Event("change",{bubbles:true}))}}},h("span",null,tf==="1h"?"1 hour":tf==="5m"?"5 minutes":"15 minutes"),h("strong",{id:"geneeSignal"+tf},"NOT LOADED"),h("small",{id:"geneeMeta"+tf},"Fetch candles to calculate signal.")))),
+    h("style",null,`.genee-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:0 0 16px}.genee-card{cursor:pointer;text-align:left;color:#e7f1ff;background:#13243c;border:1px solid #344c6d;border-radius:12px;padding:16px;width:100%}.genee-card[aria-pressed=true]{border-color:#83bdff;background:#1a3353}.genee-card strong{display:block;font-size:20px;margin:9px 0}.genee-card small{display:block;line-height:1.45;color:#adbed5;overflow-wrap:anywhere}.genee-card .up{color:#38d9a0}.genee-card .down{color:#fa7288}@media(max-width:620px){.genee-cards{grid-template-columns:1fr}}`),
+    h("div",{className:"genee-cards","aria-label":"Timeframe signal cards"},...algoFrames.map(tf=>h("button",{key:tf,id:"geneeCard"+tf,type:"button",className:"genee-card","aria-pressed":tf==="5m",onClick:()=>{const select=document.getElementById("strategyTf");if(select.value!==tf){select.value=tf;select.dispatchEvent(new Event("change",{bubbles:true}))}}},h("span",null,tf==="1M"?"1 month":tf==="1W"?"1 week":tf==="1D"?"1 day":tf.endsWith("h")?tf.slice(0,-1)+" hour(s)":tf.slice(0,-1)+" minutes"),h("strong",{id:"geneeSignal"+tf},"NOT LOADED"),h("small",{id:"geneeMeta"+tf},"Fetch candles to calculate signal.")))),
     h("div", {"className":"strategy-layout"},
       h("div", {"className":"panel"},
         h("div", {"className":"row"},
@@ -361,7 +362,7 @@ function GeneeLab() {
             h("span", {"style":{"color":"#f5c77b"}}, "● Trend EMA 20/50")
           )
         ),
-        h("canvas", {"id":"emaChart","className":"strategy-chart","role":"img","aria-label":"Candlestick chart with QTC Algo signals"}),
+        h("canvas", {"id":"emaChart","className":"strategy-chart","role":"img","aria-label":"Candlestick chart with Quant Algorithm signals"}),
         h("div", {"className":"metrics"},
           h("div", {"className":"metric"},
             h("span", null, "Latest close"),
@@ -486,7 +487,7 @@ function SmcLab() {
         )
       ),
       h("div", {"className":"notice","id":"smcQuality"}),
-      h("p", {"className":"meta-line"}, "Same completed candles and cost per fill as QTC Algo. Fixed rules; no parameter fitting. Last 30% = later-period trades classified by entry time, not independent proof of performance. R is each trade's initial stop distance; no leverage or live orders.")
+      h("p", {"className":"meta-line"}, "Same completed candles and cost per fill as Quant Algorithm. Fixed rules; no parameter fitting. Last 30% = later-period trades classified by entry time, not independent proof of performance. R is each trade's initial stop distance; no leverage or live orders.")
     ),
     h("div", {"className":"analytics-grid","style":{"marginTop":"14px"}},
       h("div", {"className":"panel"},

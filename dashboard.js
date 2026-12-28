@@ -100,13 +100,16 @@ $("runPulse").onclick=()=>{try{
  const coverage=rows.reduce((n,r)=>n+r[1],0);if(coverage>100.05)throw Error("Total weight cannot exceed 100% (allowing rounding).");
  renderPulse(close,rows,"USER CSV · not verified",time.replace("T"," ")+" (local time)");$("pulseError").textContent="Snapshot calculated.";$("pulseError").className="small success";
  }catch(e){$("pulseError").textContent=e.message;$("pulseError").className="small error"}};
-const stepMinutes={"5m":5,"15m":15,"1h":60};let activeCandles=[],activeSource="";
+const stepMinutes={"1m":1,"5m":5,"15m":15,"30m":30,"45m":45,"1h":60,"2h":120,"4h":240,"8h":480,"1D":1440,"1W":10080,"1M":43200};
+const algoFrames=Object.keys(stepMinutes);
+const longFrame=tf=>["1D","1W","1M"].includes(tf);
+function nextBar(t,tf){if(tf==="1M"){const d=new Date(t);return Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,1)}return t+stepMinutes[tf]*60000;}let activeCandles=[],activeSource="";
 function makeCandles(asset,tf){
  const base=asset==="XAUUSD"?2600:95000,step=stepMinutes[tf]*60000;
  const start=Date.UTC(2025,0,6);let prev=base;
- return Array.from({length:115},(_,i)=>{const close=base*(1+.0025*i/20+.004*Math.sin(i/6)+.0023*Math.sin(i*1.19));const open=prev;prev=close;return {time:new Date(start+i*step).toISOString(),open,high:Math.max(open,close)*1.0006,low:Math.min(open,close)*.9995,close}});
+ return Array.from({length:115},(_,i)=>{const close=base*(1+.0025*i/20+.004*Math.sin(i/6)+.0023*Math.sin(i*1.19));const open=prev;prev=close;return {time:new Date(tf==="1M"?Date.UTC(2015,0+i,1):start+i*step).toISOString(),open,high:Math.max(open,close)*1.0006,low:Math.min(open,close)*.9995,close}});
 }
-// QTC Algo: original deterministic trend + breakout algorithm.
+// Quant Algorithm: original deterministic trend + breakout algorithm.
 // Signals use only data available at the triggering candle close.
 const geneeBook=new Map(),geneeFetchedAt=new Map();
 function calculateGenee(candles,cost=0){
@@ -151,7 +154,7 @@ function calculateGenee(candles,cost=0){
 function drawGenee(candles,calc){
  const canvas=$("emaChart"),rect=canvas.getBoundingClientRect(),w=Math.max(280,rect.width),h=Math.max(180,rect.height),dpr=Math.min(devicePixelRatio||1,2);
  canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);
- canvas.setAttribute("aria-label","Red and green OHLC candlesticks with QTC Algo BUY and SELL signal markers");
+ canvas.setAttribute("aria-label","Red and green OHLC candlesticks with Quant Algorithm BUY and SELL signal markers");
  const legend=canvas.previousElementSibling?.querySelector(".small");
  if(legend){
   legend.replaceChildren();
@@ -267,7 +270,7 @@ function smcBacktest(candles,cost){
 }
 function renderSMC(){
  const c=activeCandles;if(!c.length)return;
- const raw=$("strategyCost").value,cost=Number(raw);if(!numeric(raw)||cost<0||cost>10){$("smcState").textContent="Enter valid cost per fill in QTC Algo (0–10%).";return}
+ const raw=$("strategyCost").value,cost=Number(raw);if(!numeric(raw)||cost<0||cost>10){$("smcState").textContent="Enter valid cost per fill in Quant Algorithm (0–10%).";return}
  const r=smcBacktest(c,cost),n=r.trades.length,tailN=r.tail.length,win=n?100*r.win/n:null,tailWin=tailN?100*r.tailWins/tailN:null;
  $("smcSource").textContent=activeSource;$("smcTitle").textContent=($("strategyAsset").value==="XAUUSD"?"Gold / USD":"Bitcoin / USD")+" · "+$("strategyTf").value;
  $("smcMeta").textContent=c.length+" completed candles · "+c[0].time.slice(0,10)+" to "+c.at(-1).time.slice(0,16).replace("T"," ")+" UTC";
@@ -377,19 +380,19 @@ function updateActiveMeter(){
 }
 
 function geneeFresh(entry,tf){
- return entry.source.startsWith("API")&&Date.now()-Date.parse(entry.candles.at(-1).time)-stepMinutes[tf]*60000<=2*stepMinutes[tf]*60000;
+ return !longFrame(tf)&&entry.source.startsWith("API")&&Date.now()-nextBar(Date.parse(entry.candles.at(-1).time),tf)<=2*stepMinutes[tf]*60000;
 }
 function renderGeneeCards(){
  const asset=$("strategyAsset").value,focus=$("strategyTf").value;
- for(const tf of ["5m","15m","1h"]){
+ for(const tf of algoFrames){
   const el=$("geneeSignal"+tf),meta=$("geneeMeta"+tf),card=$("geneeCard"+tf);card.setAttribute("aria-pressed",String(tf===focus));
   const entry=geneeBook.get(meterKey(asset,tf));
   if(!entry){el.textContent="NOT LOADED";el.className="muted";meta.textContent="Fetch candles to calculate signal.";continue}
   if(entry.candles.length<60){el.textContent="NOT ENOUGH DATA";el.className="muted";meta.textContent=entry.source+" · 60 candles required.";continue}
-  const signal=entry.calc.latest,fresh=geneeFresh(entry,tf),label=entry.source.startsWith("DEMO")?"DEMO":entry.source.startsWith("API")?(fresh?"Provider candle":"STALE / CLOSED"):entry.source.startsWith("HISTORICAL")?"REFRESH FAILED":"HISTORICAL CSV";
+  const signal=entry.calc.latest,fresh=geneeFresh(entry,tf),label=entry.source.startsWith("DEMO")?"DEMO":entry.source.startsWith("API")?(longFrame(tf)?"PRIOR PERIOD":fresh?"Provider candle":"STALE / CLOSED"):entry.source.startsWith("HISTORICAL")?"REFRESH FAILED":"HISTORICAL CSV";
   el.textContent=(fresh?"":label==="DEMO"?"DEMO ":"HIST. ")+signal;
   el.className=signal==="BUY"?"up":signal==="SELL"?"down":"muted";
-  meta.textContent=label+" · "+(entry.source.includes("observed gaps")?entry.source.split(" · ").at(-1)+" · ":"")+"closed "+new Date(Date.parse(entry.candles.at(-1).time)+stepMinutes[tf]*60000).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})+" IST";
+  meta.textContent=label+" · "+(entry.source.includes("observed gaps")?entry.source.split(" · ").at(-1)+" · ":"")+(longFrame(tf)?"period date "+entry.candles.at(-1).time.slice(0,10):"closed "+new Date(nextBar(Date.parse(entry.candles.at(-1).time),tf)).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})+" IST");
   if(tf===focus){$("emaSignal").textContent=el.textContent;$("emaSignal").className=el.className;}
  }
 }
@@ -397,7 +400,7 @@ function renderStrategy(){
  const raw=$("strategyCost").value,cost=Number(raw);if(!numeric(raw)||cost<0||cost>10){$("strategyError").textContent="Cost per fill must be 0–10%."; $("strategyError").className="small error";return}
  const c=activeCandles,r=calculateGenee(c,cost),tf=$("strategyTf").value,asset=$("strategyAsset").value;
  const entry={candles:c,source:activeSource,calc:r};geneeBook.set(meterKey(asset,tf),entry);renderGeneeCards();
- $("strategySource").textContent=activeSource;$("strategyTitle").textContent=asset==="XAUUSD"?"Gold / USD":"Bitcoin / USD";$("strategyMeta").textContent=tf+" · "+c.length+" completed candles · last open "+c.at(-1).time.slice(0,16).replace("T"," ")+" UTC · "+activeSource;
+ $("strategySource").textContent=activeSource;$("strategyTitle").textContent=asset==="XAUUSD"?"Gold / USD":"Bitcoin / USD";$("strategyMeta").textContent=tf+" · "+c.length+" completed candles · "+(longFrame(tf)?"period date "+c.at(-1).time.slice(0,10):"last open "+c.at(-1).time.slice(0,16).replace("T"," ")+" UTC")+" · "+activeSource;
  const valid=c.length>=60,signal=valid?r.latest:"NOT ENOUGH DATA",fresh=geneeFresh(entry,tf);
  $("emaClose").textContent=c.at(-1).close.toFixed(2);$("emaValue").textContent=r.rsi.at(-1).toFixed(1);$("emaSignal").textContent=(fresh||!valid?"":activeSource.startsWith("DEMO")?"DEMO ":"HIST. ")+signal;$("emaSignal").className=signal==="BUY"?"up":signal==="SELL"?"down":"muted";
  $("strategyState").textContent=!valid?"Need at least 60 candles":r.pending?r.pending.side+" signal · hypothetical next open":r.position?"Simulated "+r.position.side+" open":"No open simulated trade";
@@ -412,7 +415,7 @@ function loadStrategyDemo(){activeCandles=makeCandles($("strategyAsset").value,$
 function selectStrategyInstrument(){const cached=geneeBook.get(meterKey($("strategyAsset").value,$("strategyTf").value));if(cached&&!cached.source.startsWith("DEMO")){activeCandles=cached.candles;activeSource=cached.source;$("strategyCsv").value="";$("strategyError").textContent="";renderStrategy();feedStatus("candleFeedStatus","Previously loaded candles shown. Fetch again to refresh.")}else loadStrategyDemo()}
 $("strategyAsset").onchange=selectStrategyInstrument;$("strategyTf").onchange=selectStrategyInstrument;$("demoStrategy").onclick=loadStrategyDemo;$("strategyCost").onchange=renderStrategy;
 $("runStrategy").onclick=()=>{try{
- const rows=csvRows($("strategyCsv").value,"time,open,high,low,close");if(rows.length<60)throw Error("At least 60 completed candles are required.");const step=stepMinutes[$("strategyTf").value]*60000;let prior=null;const data=rows.map((r,i)=>{if(r.length!==5||!r.slice(1).every(numeric)||!/^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d{1,3})?)?Z$/.test(r[0]))throw Error("Invalid row "+(i+2));const t=Date.parse(r[0]);if(!Number.isFinite(t)||(prior!==null&&(t<=prior||t-prior!==step)))throw Error("Candles must be consecutive UTC timestamps at the selected interval; row "+(i+2));prior=t;const [open,high,low,close]=r.slice(1).map(Number);if(Math.min(open,high,low,close)<=0||high<Math.max(open,close)||low>Math.min(open,close))throw Error("Invalid OHLC values on row "+(i+2));return {time:new Date(t).toISOString(),open,high,low,close}});
+ const rows=csvRows($("strategyCsv").value,"time,open,high,low,close");if(rows.length<60)throw Error("At least 60 completed candles are required.");const step=stepMinutes[$("strategyTf").value]*60000;let prior=null;const data=rows.map((r,i)=>{if(r.length!==5||!r.slice(1).every(numeric)||!/^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d{1,3})?)?Z$/.test(r[0]))throw Error("Invalid row "+(i+2));const t=Date.parse(r[0]);if(!Number.isFinite(t)||(prior!==null&&(t<=prior||t!==nextBar(prior,$("strategyTf").value))))throw Error("Candles must be consecutive UTC timestamps at the selected interval; row "+(i+2));prior=t;const [open,high,low,close]=r.slice(1).map(Number);if(Math.min(open,high,low,close)<=0||high<Math.max(open,close)||low>Math.min(open,close))throw Error("Invalid OHLC values on row "+(i+2));return {time:new Date(t).toISOString(),open,high,low,close}});
  activeCandles=data;activeSource="USER CSV · not verified";$("strategyError").textContent="Backtest calculated from supplied candles.";$("strategyError").className="small success";renderStrategy()
  }catch(e){$("strategyError").textContent=e.message;$("strategyError").className="small error"}};
 // Scanner uses loaded data only; no additional provider requests.
@@ -604,21 +607,21 @@ function scheduleCandle(){
 }
 async function fetchCandles(all=false){
  if(candleBusy)return;const epoch=marketEpoch,asset=$("strategyAsset").value,selectedTf=$("strategyTf").value;
- const intervals=all===true?["5m","15m","1h"]:all==="due"?["5m","15m","1h"].filter(tf=>Date.now()-(geneeFetchedAt.get(meterKey(asset,tf))||0)>=stepMinutes[tf]*60000):[selectedTf];
+ const intervals=all===true?algoFrames:all==="due"?[selectedTf].filter(tf=>Date.now()-(geneeFetchedAt.get(meterKey(asset,tf))||0)>=Math.max(5,stepMinutes[tf])*60000):[selectedTf];
  if(!intervals.length){scheduleCandle();return}
  candleBusy=true;$("fetchCandles").disabled=true;$("fetchAllGenee").disabled=true;
  const errors=[];let success=0;
  try{
   for(const [idx,interval] of intervals.entries()){
-   if(idx)await new Promise(resolve=>setTimeout(resolve,5200));
+   if(idx)await new Promise(resolve=>setTimeout(resolve,10500));
    if(epoch!==marketEpoch)return;
    feedStatus("candleFeedStatus","Requesting "+asset+" · "+interval+" completed candles…");
    try{
     const d=await callMarket({kind:"candles",asset,interval});if(epoch!==marketEpoch)return;
     if(d.asset!==asset||d.interval!==interval||!Array.isArray(d.candles)||d.candles.length<60)throw Error("At least 60 valid candles required.");
     const step=stepMinutes[interval]*60000;
-    let last=0;for(const r of d.candles){const t=Date.parse(r.time);if(!Number.isFinite(t)||t+step>Date.now()||last&&(t<=last||(t-last)%step!==0)||![r.open,r.high,r.low,r.close].every(x=>typeof x==="number"&&Number.isFinite(x)&&x>0)||r.high<Math.max(r.open,r.close)||r.low>Math.min(r.open,r.close))throw Error("Invalid provider candles.");last=t}
-    const gaps=d.candles.slice(1).filter((r,i)=>Date.parse(r.time)-Date.parse(d.candles[i].time)!==step).length;
+    let last=0;for(const r of d.candles){const t=Date.parse(r.time);if(!Number.isFinite(t)||nextBar(t,interval)>Date.now()||last&&(t<=last||(!longFrame(interval)&&asset==="BTCUSD"&&(t-last)%step!==0))||![r.open,r.high,r.low,r.close].every(x=>typeof x==="number"&&Number.isFinite(x)&&x>0)||r.high<Math.max(r.open,r.close)||r.low>Math.min(r.open,r.close))throw Error("Invalid provider candles.");last=t}
+    const gaps=d.candles.slice(1).filter((r,i)=>Date.parse(r.time)!==nextBar(Date.parse(d.candles[i].time),interval)).length;
     const source="API · "+String(d.source||"Provider")+(gaps?" · "+gaps+" observed gaps":"");const entry={candles:d.candles,source,calc:calculateGenee(d.candles)};
     geneeBook.set(meterKey(asset,interval),entry);geneeFetchedAt.set(meterKey(asset,interval),Date.now());storeMeter(asset,interval,d.candles,source);success++;
     if(interval===selectedTf){activeCandles=d.candles;activeSource=source;renderStrategy()}else{renderGeneeCards();renderMeter()}
@@ -646,7 +649,7 @@ async function fetchIndex(){
  finally{indexBusy=false;$("fetchIndex").disabled=false}
 }
 $("fetchCandles").onclick=()=>fetchCandles(false);$("fetchAllGenee").onclick=()=>fetchCandles(true);$("fetchIndex").onclick=fetchIndex;
-$("autoCandles").onchange=()=>{$("autoCandles").checked?fetchCandles(true):stopAuto()};
+$("autoCandles").onchange=()=>{$("autoCandles").checked?fetchCandles(false):stopAuto()};
 for(const id of ["strategyAsset","strategyTf","demoStrategy","runStrategy"]){$(id).addEventListener(id==="strategyAsset"||id==="strategyTf"?"change":"click",()=>{marketEpoch++;stopAuto();feedStatus("candleFeedStatus","Use Fetch market candles to request the selected instrument.")},true)}
 for(const id of ["pulseIndex","demoPulse","runPulse"]){$(id).addEventListener(id==="pulseIndex"?"change":"click",()=>{indexEpoch++;feedStatus("indexFeedStatus","Use Fetch market data to request the selected index.")},true)}
 $("signOutBtn").addEventListener("click",()=>{marketEpoch++;indexEpoch++;stopAuto();geneeBook.clear();geneeFetchedAt.clear();meterBook.clear();meterLastCandles=null;meterFocus="";loadStrategyDemo();loadPulseDemo();feedStatus("candleFeedStatus","Sign in to request market data.");feedStatus("indexFeedStatus","Sign in to request market data.")},true);
