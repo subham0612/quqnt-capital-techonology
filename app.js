@@ -10,8 +10,8 @@
   }
   const h = React.createElement;
 const popularTools=[
-  ["pullers-draggers","Pullers / Draggers","Rank index contributors by estimated point impact."],
-  ["quantMeter","Quant Meter","Momentum scores and market sentiment."],
+  ["pulse","Pullers / Draggers","Compare market movers and weighted index contributions."],
+  ["quantMeter","Quant Meter","Momentum ratings and bullish / bearish breadth."],
   ["scanner","Quant Scanner","Find movers in your loaded market data."],
   ["portfolio","Quant Portfolio","Track holdings and unrealized profit or loss."]
 ];
@@ -30,7 +30,7 @@ function Navigation() {
     window.addEventListener("qct:session", update);
     return () => window.removeEventListener("qct:session", update);
   }, []);
-  const navLinks = [["markets","Markets"],["terminal","Terminal"],["strategy","5 EMA Lab"],["smc","SMC Lab"],["academy","Academy"]];
+  const navLinks = [["markets","Markets"],["india-markets","NSE / BSE"],["terminal","Terminal"],["strategy","QTC Algo"],["smc","SMC Lab"],["academy","Academy"]];
   return h("header", null,
     h("nav", null,
       h("a", {"className":"brand","href":"#home"},
@@ -129,6 +129,16 @@ function MarketCoverage() {
   );
 }
 
+function IndianMarkets() {
+  const nse = [["NIFTY 50","NSE:NIFTY"],["BANK NIFTY","NSE:BANKNIFTY"],["Reliance","NSE:RELIANCE"],["Infosys","NSE:INFY"],["TCS","NSE:TCS"],["HDFC Bank","NSE:HDFCBANK"],["SBI","NSE:SBIN"]];
+  const bse = [["SENSEX","BSE:SENSEX"],["BANKEX","BSE:BANK"],["Reliance","BSE:RELIANCE"],["Infosys","BSE:INFY"],["TCS","BSE:TCS"],["HDFC Bank","BSE:HDFCBANK"],["SBI","BSE:SBIN"]];
+  return h("section",{className:"section",id:"india-markets"},
+    h("style",null,`.india-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.india-links{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}.india-links button{font-size:13px}#privateIndia[hidden],#chart[hidden],#externalChart[hidden]{display:none!important}.private-chart{display:block;width:100%;height:auto;min-height:220px;background:#101a2b;border-radius:10px}.private-quote{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0}.private-quote>div{background:#142238;padding:12px;border-radius:8px}.private-quote strong{display:block;font-size:20px;overflow-wrap:anywhere}.tab:disabled{opacity:.35;cursor:not-allowed}@media(max-width:700px){.india-grid{grid-template-columns:1fr}.private-quote{grid-template-columns:1fr}}`),
+    h("div",{className:"heading"},h("h2",null,"Indian markets · NSE & BSE"),h("span",{className:"tag"},"Private workspace")),
+    h("div",{className:"india-grid"},...[["NSE",nse],["BSE",bse]].map(([name,items])=>h("div",{key:name,className:"panel"},h("h3",null,name),h("div",{className:"india-links"},...items.map(([label,symbol])=>h("button",{key:symbol,type:"button",className:"btn ghost","data-india-symbol":symbol},label)))))),
+    h("p",{className:"market-note"},"Choose an instrument, sign in with the approved owner account, and load your private Upstox data. No external chart redirect.")
+  );
+}
 function MarketTerminal() {
   return h("section", {"className":"section","id":"terminal"},
     h("div", {"className":"heading"},
@@ -136,26 +146,38 @@ function MarketTerminal() {
         h("span", {"className":"kicker"}, "Research workspace"),
         h("h2", null, "Quant Terminal")
       ),
-      h("span", {"className":"tag"}, "TradingView feed")
+      h("span", {"className":"tag",id:"terminalProvider"}, "Private feed")
     ),
     h("div", {"className":"terminal-grid"},
       h("section", {"className":"panel"},
         h("div", {"className":"chart-head row"},
           h("div", null,
-            h("h3", {"id":"chartName"}, "NIFTY 50"),
-            h("div", {"className":"small muted","id":"chartCode"}, "NSE:NIFTY")
+            h("h3", {"id":"chartName"}, "SENSEX"),
+            h("div", {"className":"small muted","id":"chartCode"}, "BSE:SENSEX")
           ),
           h("a", {"className":"link small","id":"externalChart","target":"_blank","rel":"noopener noreferrer"}, "Open chart on TradingView")
         ),
         h("div", {"className":"tabs","id":"intervals"},
+          h("button", {"className":"tab","data-int":"1"}, "1m"),
           h("button", {"className":"tab","data-int":"5"}, "5m"),
           h("button", {"className":"tab","data-int":"15"}, "15m"),
+          h("button", {"className":"tab","data-int":"30"}, "30m"),
           h("button", {"className":"tab","data-int":"60"}, "1h"),
           h("button", {"className":"tab active","data-int":"D"}, "1D"),
           h("button", {"className":"tab","data-int":"W"}, "1W")
         ),
+        h("p",{id:"chartFeedNote",className:"small muted",role:"status"}),
+        h("div",{id:"privateIndia",hidden:true},
+          h("div",{className:"row"},h("button",{id:"loadIndia",className:"btn",type:"button"},"Load / refresh data"),h("label",{className:"small muted"},h("input",{id:"autoIndia",type:"checkbox"})," Auto refresh 60 seconds")),
+          h("p",{id:"indiaStatus",className:"small muted",role:"status"},"Sign in to load market data."),
+          h("div",{className:"private-quote"},
+            ...[["Last price","indiaLtp"],["Day change","indiaChange"],["EMA 5 (completed)","indiaEma"]].map(([label,id])=>h("div",{key:id},h("small",{className:"muted"},label),h("strong",{id},"—")))),
+          h("svg",{id:"indiaSvg",className:"private-chart",viewBox:"0 0 800 390",role:"img","aria-label":"Indian market candlestick chart"}),
+          h("p",{className:"small muted",id:"indiaAsOf"},"No data loaded."),
+          h("p",{className:"market-note"},"Green/red completed candles · gold EMA 5 · quotes refreshed on request or every 60 seconds. Not tick streaming. Research only.")
+        ),
         h("iframe", {"className":"widget-frame chart-frame","title":"Interactive TradingView candlestick chart","id":"chart","sandbox":"allow-scripts allow-popups allow-popups-to-escape-sandbox"}),
-        h("p", {"className":"market-note"}, "Charts and quotes are provided by TradingView. Some feeds may be delayed, unavailable, or require exchange permissions. If the widget fails, use the external chart link.")
+        h("p", {"className":"market-note",id:"globalChartNote"}, "Global widget data is provided by TradingView. Availability and delays vary.")
       ),
       h("aside", {"className":"panel"},
         h("div", {"className":"row"},
@@ -187,6 +209,15 @@ function MarketPulse() {
       )
     ),
     h("p", {"className":"small muted","id":"indexFeedStatus","role":"status"}, "Provider connection requires owner sign-in and configured index weights."),
+    h("div",{className:"panel",id:"privateMovers",style:{marginBottom:"18px",borderColor:"#365886"}},
+      h("div",{className:"heading"},h("div",null,h("h3",null,"NSE / BSE · Private movers"),h("p",{className:"small muted"},"Five selected stocks per exchange · daily % change, not index point impact.")),
+        h("div",{className:"market-controls"},h("select",{id:"privateExchange",className:"input-dark","aria-label":"Exchange"},h("option",null,"NSE"),h("option",null,"BSE")),h("button",{id:"privateFetch",className:"btn",type:"button"},"Refresh quotes"))),
+      h("p",{id:"privateStatus",className:"small muted",role:"status"},"Owner sign-in and Upstox setup required."),
+      h("div",{className:"metrics"},h("div",{className:"metric"},h("span",null,"Breadth score"),h("strong",{id:"privateScore"},"—")),h("div",{className:"metric"},h("span",null,"Sentiment"),h("strong",{id:"privateSentiment"},"—")),h("div",{className:"metric"},h("span",null,"Advancing / declining"),h("strong",{id:"privateCounts"},"—"))),
+      h("div",{className:"analytics-grid",style:{marginTop:"15px"}},...["Gainers","Losers"].map((label,i)=>h("div",{className:"panel",key:label},h("h3",{className:i?"down":"up"},label),h("div",{className:"table-scroll"},h("table",{className:"data-table"},h("thead",null,h("tr",null,...["Stock","Last ₹","Change %"].map(x=>h("th",{key:x},x)))),h("tbody",{id:i?"privateLosers":"privateGainers"})))))),
+      h("p",{className:"small muted"},"Snapshot only, not tick-by-tick. Breadth is calculated only if all five quotes are available. No public redistribution."),
+      h("div",{className:"actions"},h("a",{href:"#scanner",className:"btn ghost"},"Open scanner"),h("a",{href:"#portfolio",className:"btn ghost"},"Open portfolio"))),
+    h("h3",null,"Weighted index contribution"),
     h("div", {"className":"panel"},
       h("div", {"className":"breadth-grid"},
         h("div", null,
@@ -286,12 +317,12 @@ function MarketPulse() {
   );
 }
 
-function EmaLab() {
+function GeneeLab() {
   return h("section", {"className":"section","id":"strategy"},
     h("div", {"className":"heading"},
       h("div", null,
         h("span", {"className":"kicker"}, "Systematic research"),
-        h("h2", null, "Quant 5 EMA Strategy Lab")
+        h("h2", null, "QTC Algo")
       ),
       h("div", {"className":"market-controls"},
         h("select", {"className":"input-dark","id":"strategyAsset","aria-label":"Strategy asset"},
@@ -304,16 +335,19 @@ function EmaLab() {
           h("option", null, "1h")
         ),
         h("span", {"className":"sample-tag","id":"strategySource"}, "DEMO · synthetic candles"),
-        h("button", {"id":"fetchCandles","className":"btn ghost"}, "Fetch market candles")
+        h("button", {"id":"fetchCandles","className":"btn ghost"}, "Fetch selected timeframe"),
+        h("button",{id:"fetchAllGenee",className:"btn",type:"button"},"Fetch all 3 timeframes")
       )
     ),
     h("div", {"className":"row","style":{"flexWrap":"wrap","marginBottom":"12px"}},
       h("p", {"className":"small muted","id":"candleFeedStatus","role":"status","style":{"margin":0.0}}, "Provider connection requires owner sign-in and API setup."),
       h("label", {"className":"field-inline"},
         h("input", {"type":"checkbox","id":"autoCandles"}),
-        " Auto-refresh completed candles"
+        " Auto-refresh due timeframes (5 min check)"
       )
     ),
+    h("style",null,`.genee-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0 0 16px}.genee-card{cursor:pointer;text-align:left;color:#e7f1ff;background:#13243c;border:1px solid #344c6d;border-radius:12px;padding:16px;width:100%}.genee-card[aria-pressed=true]{border-color:#83bdff;background:#1a3353}.genee-card strong{display:block;font-size:26px;margin:9px 0}.genee-card small{display:block;line-height:1.45;color:#adbed5;overflow-wrap:anywhere}.genee-card .up{color:#38d9a0}.genee-card .down{color:#fa7288}@media(max-width:620px){.genee-cards{grid-template-columns:1fr}}`),
+    h("div",{className:"genee-cards","aria-label":"Timeframe signal cards"},...["5m","15m","1h"].map(tf=>h("button",{key:tf,id:"geneeCard"+tf,type:"button",className:"genee-card","aria-pressed":tf==="5m",onClick:()=>{const select=document.getElementById("strategyTf");if(select.value!==tf){select.value=tf;select.dispatchEvent(new Event("change",{bubbles:true}))}}},h("span",null,tf==="1h"?"1 hour":tf==="5m"?"5 minutes":"15 minutes"),h("strong",{id:"geneeSignal"+tf},"NOT LOADED"),h("small",{id:"geneeMeta"+tf},"Fetch candles to calculate signal.")))),
     h("div", {"className":"strategy-layout"},
       h("div", {"className":"panel"},
         h("div", {"className":"row"},
@@ -322,31 +356,32 @@ function EmaLab() {
             h("div", {"className":"meta-line","id":"strategyMeta"})
           ),
           h("div", {"className":"small"},
-            h("span", {"style":{"color":"#72c3ff"}}, "● Close"),
+            h("span", {"style":{"color":"#72c3ff"}}, "● Candles"),
             " · ",
-            h("span", {"style":{"color":"#f5c77b"}}, "● EMA 5")
+            h("span", {"style":{"color":"#f5c77b"}}, "● Trend EMA 20/50")
           )
         ),
-        h("canvas", {"id":"emaChart","className":"strategy-chart","role":"img","aria-label":"Close and exponential moving average chart"}),
+        h("canvas", {"id":"emaChart","className":"strategy-chart","role":"img","aria-label":"Candlestick chart with QTC Algo signals"}),
         h("div", {"className":"metrics"},
           h("div", {"className":"metric"},
             h("span", null, "Latest close"),
             h("strong", {"id":"emaClose"}, "—")
           ),
           h("div", {"className":"metric"},
-            h("span", null, "EMA 5"),
+            h("span", null, "RSI 14"),
             h("strong", {"id":"emaValue"}, "—")
           ),
           h("div", {"className":"metric"},
-            h("span", null, "Last cross"),
+            h("span", null, "Latest candle signal"),
             h("strong", {"id":"emaSignal"}, "—")
           )
         )
       ),
       h("div", {"className":"panel"},
-        h("h3", null, "Rule & simulation"),
+        h("h3", null, "Signal & simulation"),
         h("div", {"className":"strategy-status","id":"strategyState"}, "—"),
-        h("p", {"className":"small muted"}, "Cross above EMA 5: hypothetical long. Cross below: hypothetical short. Only completed candles; execute at the next candle's open, never the triggering close. Reverse on an opposite cross. Start flat; 20 candles warm up the EMA."),
+        h("p", {"className":"small muted"}, "BUY: EMA 20 above EMA 50, RSI 14 ≥ 55 and close breaks the prior 10-bar high. SELL: reverse rules, RSI ≤ 45 and close below prior 10-bar low. Otherwise WAIT. A fresh breakout condition triggers once; otherwise WAIT. Confirmed candle only; simulated next-open entry. 1.5 ATR stop and 4R target."),
+        h("p",{className:"small muted",id:"geneePlan"},"No simulated setup."),
         h("label", {"className":"field-inline"},
           "Cost per fill (%) ",
           h("input", {"type":"number","id":"strategyCost","className":"input-dark","min":"0","max":"10","step":".01","defaultValue":"0.10"})
@@ -365,7 +400,7 @@ function EmaLab() {
             h("strong", {"id":"tradeReturn"}, "—")
           )
         ),
-        h("p", {"className":"meta-line"}, "Equal notional per trade; returns are summed, not compounded. Costs are illustrative; excludes funding, liquidation, gaps beyond candle opens and tax. Open trade excluded. No real orders or profitability guarantee.")
+        h("p", {"className":"meta-line"}, "Equal notional per trade; returns are summed, not compounded. Stops account for opening gaps; if both target and stop occur in one candle, stop takes precedence. Costs are illustrative; excludes funding, liquidation and tax. Open trade excluded. No real orders or profitability guarantee.")
       )
     ),
     h("div", {"className":"panel","style":{"marginTop":"14px"}},
@@ -379,6 +414,7 @@ function EmaLab() {
               h("th", null, "Entry"),
               h("th", null, "Exit time"),
               h("th", null, "Exit"),
+              h("th", null, "Exit reason"),
               h("th", null, "Net return")
             )
           ),
@@ -389,7 +425,7 @@ function EmaLab() {
     h("div", {"className":"panel data-input"},
       h("details", null,
         h("summary", null, "Load historical OHLC candles (CSV)"),
-        h("p", {"className":"small muted"}, "Use completed, consecutive candles in UTC, oldest to newest, aligned with the chosen interval. Minimum 25 rows. Header: time,open,high,low,close. Example time: 2026-01-01T00:00:00Z. Use data from your authorized provider."),
+        h("p", {"className":"small muted"}, "Use completed, consecutive candles in UTC, oldest to newest, aligned with the chosen interval. Minimum 60 rows. Header: time,open,high,low,close. Example time: 2026-01-01T00:00:00Z. Use data from your authorized provider."),
         h("textarea", {"id":"strategyCsv","aria-label":"Historical OHLC CSV","placeholder":"time,open,high,low,close"}),
         h("div", {"className":"market-controls"},
           h("button", {"className":"btn","id":"runStrategy"}, "Run backtest"),
@@ -450,7 +486,7 @@ function SmcLab() {
         )
       ),
       h("div", {"className":"notice","id":"smcQuality"}),
-      h("p", {"className":"meta-line"}, "Same completed candles and cost per fill as the EMA lab. Fixed rules; no parameter fitting. Last 30% = later-period trades classified by entry time, not independent proof of performance. R is each trade's initial stop distance; no leverage or live orders.")
+      h("p", {"className":"meta-line"}, "Same completed candles and cost per fill as QTC Algo. Fixed rules; no parameter fitting. Last 30% = later-period trades classified by entry time, not independent proof of performance. R is each trade's initial stop distance; no leverage or live orders.")
     ),
     h("div", {"className":"analytics-grid","style":{"marginTop":"14px"}},
       h("div", {"className":"panel"},
@@ -540,7 +576,7 @@ function Scanner() {
     h("div",{className:"heading"},h("h2",null,"Quant Scanner"),h("span",{className:"tag"},"Loaded data")),
     h("div",{className:"panel"},
       h("div",{className:"market-controls"},
-        h("label",{className:"field-inline"},"Universe",h("select",{id:"scannerUniverse",className:"input-dark"},h("option",{value:"index"},"Selected index constituents"),h("option",{value:"momentum"},"Loaded candle instruments"))),
+        h("label",{className:"field-inline"},"Universe",h("select",{id:"scannerUniverse",className:"input-dark"},h("option",{value:"private"},"Private NSE/BSE watchlist"),h("option",{value:"index"},"Selected index constituents"),h("option",{value:"momentum"},"Loaded candle instruments"))),
         h("input",{id:"scannerSearch",className:"input-dark",placeholder:"Search symbol","aria-label":"Search scanner symbols"}),
         h("label",{className:"field-inline"},"Filter",h("select",{id:"scannerFilter",className:"input-dark"},...["All","Advancing","Declining","Unchanged","Bullish score","Bearish score","Golden zone"].map((n,i)=>h("option",{key:n,value:String(i)},n)))),
         h("label",{className:"field-inline"},"Sort",h("select",{id:"scannerSort",className:"input-dark"},...["Top gainers","Top losers","Strongest move","Highest rating","Lowest rating"].map((n,i)=>h("option",{key:n,value:String(i)},n))))
@@ -557,7 +593,7 @@ function Portfolio() {
   return h("section",{className:"section",id:"portfolio"},
     h("div",{className:"heading"},h("h2",null,"Quant Portfolio"),h("span",{className:"tag"},"Manual holdings")),
     h("div",{className:"panel"},
-      h("p",{className:"small muted",style:{marginTop:0}},"Track holdings on this browser. Enter your quantities, average cost and latest price manually. No broker connection; data is not synced to your account."),
+      h("p",{className:"small muted",style:{marginTop:0}},"Track holdings on this browser. Enter your quantities, average cost and latest price manually. No broker holdings connection; matching INR holdings can temporarily use the loaded private quote snapshot."),
       h("form",{id:"portfolioForm"},h("div",{className:"market-controls"},
         field("pfSymbol","Symbol",{type:"text",maxLength:30,placeholder:"NSE:RELIANCE"}),
         h("label",{className:"field-inline",style:{flex:"0 1 105px",display:"grid",gap:"5px"}},"Currency",h("select",{id:"pfCurrency",className:"input-dark"},h("option",null,"INR"),h("option",null,"USD"))),
@@ -567,6 +603,7 @@ function Portfolio() {
       ),
       h("div",{className:"actions",style:{marginTop:"14px"}},h("button",{className:"btn",id:"pfSave",type:"submit"},"Add holding"),h("button",{className:"btn ghost",id:"pfCancel",type:"button",hidden:true},"Cancel edit")),
       h("p",{id:"pfStatus",className:"small",role:"status"})),
+      h("div",{className:"actions"},h("button",{id:"pfPrivatePrices",className:"btn ghost",type:"button"},"Use loaded private quotes"),h("span",{id:"pfPrivateInfo",className:"small muted"},"Manual prices")),
       h("div",{id:"pfTotals",className:"tools",style:{marginBottom:"15px"}}),
       h("div",{className:"table-scroll"},h("table",{className:"data-table"},h("thead",null,h("tr",null,...["Symbol / currency","Quantity","Avg cost","Current","Invested","Value","P&L","P&L %","Actions"].map(n=>h("th",{key:n},n)))),h("tbody",{id:"pfRows"}))),
       h("p",{className:"small muted"},"Unrealized P&L excludes fees and taxes. INR and USD totals are kept separate; no FX conversion. Browser storage is visible to anyone with access to this browser profile.")
@@ -689,7 +726,7 @@ function App() {
   return h(React.Fragment, null,
     h(Navigation), h(MarketTicker), h(Hero),
     h("p", {id:"startupError",role:"alert",className:"notice",hidden:true}),
-    h("main",{className:"wrap"},h(MarketCoverage), h(MarketTerminal), h(MarketPulse), h(EmaLab), h(SmcLab), h(ResearchTools), h(Scanner), h(Portfolio), h(Academy), h(ContactSupport), h(Footer)),
+    h("main",{className:"wrap"},h(MarketCoverage), h(IndianMarkets), h(MarketTerminal), h(MarketPulse), h(GeneeLab), h(SmcLab), h(ResearchTools), h(Scanner), h(Portfolio), h(Academy), h(ContactSupport), h(Footer)),
     h(AccountDialog), h(LessonDialog)
   );
 }
