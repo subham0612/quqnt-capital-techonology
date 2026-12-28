@@ -670,6 +670,67 @@ function ContactSupport() {
   );
 }
 
+// Original product animation; intentionally illustrative, not a market feed.
+const proPreviewBars=[
+ [24,38,20,44],[38,32,29,47],[32,40,25,45],[40,54,35,61],
+ [54,47,43,62],[47,59,42,67],[59,68,53,74],[68,61,57,77],
+ [61,50,46,70],[50,58,45,64],[58,70,50,75],[70,66,60,78],
+ [66,79,62,85],[79,74,69,87],[74,86,70,94],[86,81,75,95]
+];
+function ProAlgoPreview(){
+  const [paused,setPaused]=React.useState(false);
+  const [visible,setVisible]=React.useState(false);
+  React.useEffect(()=>{
+    const el=document.getElementById("proAlgoPreview");
+    if(!el||typeof IntersectionObserver==="undefined"){setVisible(true);return;}
+    const observer=new IntersectionObserver(entries=>{
+      if(entries.some(e=>e.isIntersecting)){setVisible(true);observer.disconnect();}
+    },{threshold:.2});
+    observer.observe(el);return ()=>observer.disconnect();
+  },[]);
+  return h("figure",{id:"proAlgoPreview",className:"qa-preview"+(visible?" qa-preview-visible":"")+(paused?" qa-preview-paused":"")},
+    h("div",{className:"qa-preview-head"},
+      h("strong",null,"Indicator preview"),
+      h("button",{type:"button",className:"qa-motion-control","aria-pressed":paused,onClick:()=>setPaused(v=>!v)},paused?"Play animation":"Pause animation")
+    ),
+    h("div",{className:"qa-chart",role:"img","aria-label":"Illustrative green and red candlesticks with example BUY and SELL signal labels. Not actual market data."},
+      h("div",{className:"qa-chart-sweep","aria-hidden":"true"}),
+      ...proPreviewBars.map(([open,close,low,high],i)=>{
+        const color=close>=open?"#56e3b5":"#f57b8e",lo=Math.min(open,close),height=Math.abs(close-open);
+        return h("div",{key:i,className:"qa-demo-candle","aria-hidden":"true",style:{left:(4+i*6.1)+"%",color,animationDelay:(i*.055)+"s"}},
+          h("i",{className:"qa-wick",style:{bottom:low+"%",height:(high-low)+"%"}}),
+          h("i",{className:"qa-body",style:{bottom:lo+"%",height:height+"%"}})
+        );
+      }),
+      h("span",{className:"qa-chart-tag buy","aria-hidden":"true"},"BUY"),
+      h("span",{className:"qa-chart-tag sell","aria-hidden":"true"},"SELL")
+    ),
+    h("figcaption",null,"Illustrative animation · Not live data or trading performance.")
+  );
+}
+function FounderProfile(){
+  return h("section",{id:"founder",className:"qct-founder","aria-labelledby":"founderHeading"},
+    h("style",null,`
+      .qct-founder{display:grid;grid-template-columns:minmax(0,.72fr) minmax(0,1.28fr);gap:clamp(24px,5vw,64px);padding:clamp(24px,5vw,52px);margin:42px 0 28px;border-radius:22px;border:1px solid #2a405c;background:linear-gradient(125deg,#0d1c30,#132744 70%,#10283a);align-items:center}
+      .qct-founder-identity{min-height:248px;display:grid;place-items:center;position:relative;isolation:isolate;overflow:hidden;border-radius:16px;background:radial-gradient(ellipse at center,#3765a644,transparent 70%),#0a1628;border:1px solid #35506d}
+      .qct-founder-identity:before,.qct-founder-identity:after{content:"";position:absolute;z-index:-1;width:210px;height:210px;border:1px solid #628ed64d;border-radius:25%;transform:rotate(26deg)}.qct-founder-identity:after{width:270px;height:270px;transform:rotate(-20deg);border-color:#6bd3dd20}
+      .qct-founder-monogram{font-size:clamp(3.5rem,8vw,6rem);font-weight:800;letter-spacing:-.09em;color:#d9eaff;text-shadow:0 10px 40px #4392ed55}
+      .qct-founder-copy{min-width:0}.qct-founder-copy h2{font-size:clamp(1.9rem,4vw,3.6rem);line-height:1.07;letter-spacing:-.045em;margin:9px 0 12px;color:#eff6ff;overflow-wrap:anywhere}
+      .qct-founder-role{margin:0;font-size:clamp(15px,2vw,19px);font-weight:750;color:#80c0fa}.qct-founder-copy p:not(.qct-founder-role){color:#c0cee1;line-height:1.7;max-width:670px}
+      .qct-founder-vision{margin:20px 0 0;padding:16px 0 0;border-top:1px solid #34506b}.qct-founder-vision strong{color:#f0f6ff;font-size:17px}
+      @media(max-width:750px){.qct-founder{grid-template-columns:1fr}.qct-founder-identity{min-height:200px}}
+    `),
+    h("div",{className:"qct-founder-identity","aria-hidden":"true"},h("span",{className:"qct-founder-monogram"},"SC")),
+    h("div",{className:"qct-founder-copy"},
+      h("span",{className:"kicker"},"Meet our founder"),
+      h("h2",{id:"founderHeading"},"Subham Kumar Chaudhary"),
+      h("p",{className:"qct-founder-role"},"Founder & CEO · Quant Capital Technology"),
+      h("p",null,"With a background in computer science and independent market research, Subham Kumar Chaudhary is building Quant Capital Technology to make market analytics more accessible and easier to understand."),
+      h("div",{className:"qct-founder-vision"},h("strong",null,"Our vision"),h("p",null,"Bring systematic research, market intelligence and practical trading education together in one platform, with a focus on clarity, transparency and disciplined analysis."))
+    )
+  );
+}
+
 function QuantAlgoPro(){
   const [username,setUsername]=React.useState("");
   const valid=/^[A-Za-z0-9_.-]{1,40}$/.test(username.trim());
@@ -679,18 +740,35 @@ function QuantAlgoPro(){
   const request=()=>{if(!valid)return;const message="Hello Quant Capital, I am interested in Quant Algo at ₹9,999/month. My TradingView username: "+username.trim()+". Please confirm availability and subscription terms before payment.";window.open("https://wa.me/919835544249?text="+encodeURIComponent(message),"_blank","noopener,noreferrer");};
   return h("section",{id:"quant-algo",className:"qa-pro"},
     h("style",null,`
-      .qa-pro{margin:48px 0;padding:36px;border:1px solid #355478;border-radius:24px;background:radial-gradient(ellipse at 15% 0%,#1a3558,#0b1526 65%);display:grid;grid-template-columns:1.25fr .85fr;gap:32px;align-items:center}
+      .qa-pro{margin:48px 0;padding:36px;border:1px solid #355478;border-radius:24px;background:radial-gradient(ellipse at 15% 0%,#1a3558,#0b1526 65%);display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,.85fr);gap:32px;align-items:center;position:relative;isolation:isolate;overflow:hidden}
+      .qa-pro:before{content:"";position:absolute;inset:-45%;background:radial-gradient(ellipse at 70% 36%,#2873b833,transparent 45%),radial-gradient(ellipse at 20% 60%,#226b7733,transparent 40%);z-index:-1;pointer-events:none;animation:qaAmbient 4s ease-out both}
+      @keyframes qaAmbient{to{transform:translate(4%,-3%) scale(1.05)}}
       .qa-pro h2{margin:8px 0 12px;font-size:clamp(2.4rem,5vw,4.2rem);letter-spacing:-.055em;line-height:1.05}
-      .qa-pro h2 span{color:#94c6ff}.qa-pro .qa-sub{font-size:18px;color:#c0d2e9;max-width:540px}
+      .qa-pro h2 span{color:#94c6ff;background:linear-gradient(105deg,#78b9ff,#b9efff,#68d9dd);background-size:200% 100%;background-clip:text;-webkit-background-clip:text;-webkit-text-fill-color:transparent;animation:qaTitle 4s ease-out both}@keyframes qaTitle{to{background-position:100% 50%}}.qa-pro .qa-sub{font-size:18px;color:#c0d2e9;max-width:540px}
       .qa-pro .qa-feature-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:24px 0}.qa-pro .qa-feature{border-top:1px solid #32475e;padding:14px 0;color:#adc2dc;font-size:13px}.qa-feature strong{display:block;font-size:16px;color:#edf4ff;margin-bottom:4px}
       .qa-pro .qa-price{background:#101e32;border:1px solid #3e608a;border-radius:18px;padding:25px;box-shadow:0 12px 35px #0003}
       .qa-pro .qa-price h3{margin:0 0 8px;font-size:18px}.qa-pro .qa-amount{font-size:clamp(2.2rem,4vw,3.2rem);font-weight:800;letter-spacing:-.055em;line-height:1.2}.qa-pro .qa-price small{font-size:13px;color:#abc0d9;letter-spacing:0;font-weight:400}
       .qa-pro .qa-price input{width:100%}.qa-pro .qa-price button{width:100%;margin-top:8px}.qa-pro .qa-price p{font-size:13px;color:#b1c3d9}.qa-pro .qa-steps{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:13px;color:#91b6e6}
+      .qa-preview{margin:18px 0 24px;background:#0a1527;border:1px solid #36506d;border-radius:13px;overflow:hidden;min-width:0;box-shadow:0 10px 30px #0004}
+      .qa-preview-head{display:flex;align-items:center;justify-content:space-between;padding:10px 12px;gap:8px;flex-wrap:wrap;font-size:12px;color:#dae9fb}
+      .qa-motion-control{font-size:11px;color:#a5c7ee;background:#17283e;border:1px solid #405771;border-radius:6px;padding:5px 8px;cursor:pointer}
+      .qa-chart{position:relative;height:152px;overflow:hidden;border-block:1px solid #263d58;background:repeating-linear-gradient(0deg,transparent 0,transparent 36px,#44678f2d 37px,#44678f2d 38px),repeating-linear-gradient(90deg,transparent 0,transparent 47px,#44678f20 48px,#44678f20 49px),#0a1729;margin:0 10px}
+      .qa-demo-candle{position:absolute;top:5px;bottom:5px;width:3.7%;color:#56e3b5;transform-origin:50% 100%}.qa-preview-visible .qa-demo-candle{animation:qaCandleIn .55s cubic-bezier(.22,.7,.35,1) both}
+      .qa-wick{position:absolute;width:1px;left:50%;background:currentColor}.qa-body{position:absolute;width:100%;background:currentColor;border-radius:2px;min-height:3px;box-shadow:0 0 12px currentColor}
+      .qa-chart-tag{position:absolute;padding:3px 5px;border-radius:4px;font-weight:800;font-size:10px;letter-spacing:.04em}.qa-chart-tag.buy{left:14%;bottom:18%;background:#0c664e;color:#d9fff1}.qa-chart-tag.sell{left:48%;top:20%;background:#813b50;color:#ffe1e8}
+      .qa-chart-sweep{position:absolute;inset:0 auto 0 0;width:12%;background:linear-gradient(90deg,transparent,#65bbff20,transparent);border-right:1px solid #68c6ff50;opacity:0;pointer-events:none}
+      .qa-preview-visible .qa-chart-sweep{animation:qaScan 5s linear infinite}
+      .qa-preview figcaption{padding:9px 12px;color:#aebfd4;font-size:11px}
+      @keyframes qaCandleIn{from{transform:scaleY(.2);opacity:.15}to{transform:scaleY(1);opacity:1}}
+      @keyframes qaScan{0%{transform:translateX(-100%);opacity:0}12%{opacity:1}88%{opacity:1}100%{transform:translateX(835%);opacity:0}}
+      .qa-preview-paused .qa-demo-candle,.qa-preview-paused .qa-chart-sweep{animation-play-state:paused!important}
+      @media(prefers-reduced-motion:reduce){.qa-pro:before,.qa-pro h2 span,.qa-preview .qa-demo-candle,.qa-preview .qa-chart-sweep{animation:none!important}.qa-motion-control{display:none}}
       @media(max-width:760px){.qa-pro{grid-template-columns:1fr;padding:20px}.qa-pro .qa-feature-grid{grid-template-columns:1fr}.qa-pro .qa-price{padding:18px}}
     `),
     h("div",null,h("span",{className:"kicker"},"TradingView indicator"),
       h("h2",null,"Quant ",h("span",null,"Algo")),
       h("p",{className:"qa-sub"},"A rules-based chart overlay for identifying trend continuation setups with liquidity sweeps, momentum and volatility filters."),
+      h(ProAlgoPreview),
       h("div",{className:"qa-feature-grid"},
         ...[["BUY / SELL markers","Signals confirmed at candle close, not forecasts."],["Liquidity & momentum","34/89 EMA trend, sweep, RSI and breakout."],["1:2 planned R:R","ATR-based reference stop and target."],["Chart alerts","Works on standard OHLC chart timeframes."]].map(([title,desc])=>h("div",{key:title,className:"qa-feature"},h("strong",null,title),desc))
       ),
@@ -712,6 +790,7 @@ function Footer() {
   return h("footer", {"className":"foot"},
     h("div", {"className":"row"},
       h("strong", null, "Quant Capital Technology"),
+      h("a", {"href":"#founder","className":"link"}, "Our founder"),
       h("a", {"href":"#home","className":"link"}, "Back to top")
     ),
     h("p", null, "Research and educational website prototype. Market widgets are third-party content; availability and delay vary by exchange. No brokerage or investment advisory services are offered.")
@@ -818,7 +897,7 @@ function App() {
   return h(React.Fragment, null,
     h(Navigation), h(MarketTicker), h(Hero),
     h("p", {id:"startupError",role:"alert",className:"notice",hidden:true}),
-    h("main",{className:"wrap"},h(MarketCoverage), h(IndianMarkets), h(MarketTerminal), h(MarketPulse), h(GeneeLab), h(QuantAlgoPro), h(SmcLab), h(ResearchTools), h(Scanner), h(Portfolio), h(Academy), h(ContactSupport), h(Footer)),
+    h("main",{className:"wrap"},h(MarketCoverage), h(IndianMarkets), h(MarketTerminal), h(MarketPulse), h(GeneeLab), h(QuantAlgoPro), h(SmcLab), h(ResearchTools), h(Scanner), h(Portfolio), h(Academy), h(FounderProfile), h(ContactSupport), h(Footer)),
     h(AccountDialog), h(LessonDialog)
   );
 }
