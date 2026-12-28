@@ -9,6 +9,19 @@
     return;
   }
   const h = React.createElement;
+const popularTools=[
+  ["pullers-draggers","Pullers / Draggers","Rank index contributors by estimated point impact."],
+  ["quantMeter","Quant Meter","Momentum scores and market sentiment."],
+  ["scanner","Quant Scanner","Find movers in your loaded market data."],
+  ["portfolio","Quant Portfolio","Track holdings and unrealized profit or loss."]
+];
+function PopularToolsMenu({closeMenu}) {
+  return h("details",{id:"popularToolsMenu",className:"popular-tools-menu",onKeyDown:e=>{if(e.key==="Escape"){e.currentTarget.open=false;e.currentTarget.querySelector("summary").focus();}}},
+    h("style",null,`.popular-tools-menu{position:relative}.popular-tools-menu>summary{list-style:none;cursor:pointer;color:#9ec4ff;font-weight:700;white-space:nowrap;padding:8px 0}.popular-tools-menu>summary::-webkit-details-marker{display:none}.popular-tools-menu>summary:after{content:" ▾"}.popular-tools-menu[open]>summary:after{content:" ▴"}.popular-tools-popover{position:absolute;top:calc(100% + 12px);left:0;width:min(460px,85vw);display:grid;grid-template-columns:1fr 1fr;gap:8px;background:#0e1b30;border:1px solid #3b5378;border-radius:12px;padding:10px;box-shadow:0 18px 45px #0008}.popular-tools-popover a{display:block;padding:13px;border-radius:8px;background:#15243b;min-width:0}.popular-tools-popover a:hover{background:#233b60}.popular-tools-popover strong{display:block;color:#e7f0ff;margin-bottom:5px}.popular-tools-popover small{display:block;color:#acbdd6;font-size:12px;line-height:1.4}@media(max-width:1150px){.popular-tools-popover{position:static;width:100%;margin-top:6px;box-shadow:none}}@media(max-width:420px){.popular-tools-popover{grid-template-columns:1fr}}`),
+    h("summary",null,"Popular Tools"),
+    h("div",{className:"popular-tools-popover"},...popularTools.map(([id,label,desc])=>h("a",{key:id,href:"#"+id,onClick:e=>{e.currentTarget.closest("details").open=false;closeMenu();}},h("strong",null,label),h("small",null,desc))))
+  );
+}
 function Navigation() {
   const [open, setOpen] = React.useState(false);
   const [signedIn, setSignedIn] = React.useState(false);
@@ -17,7 +30,7 @@ function Navigation() {
     window.addEventListener("qct:session", update);
     return () => window.removeEventListener("qct:session", update);
   }, []);
-  const navLinks = [["markets","Markets"],["terminal","Terminal"],["pulse","Market Pulse"],["strategy","5 EMA Lab"],["smc","SMC Lab"],["tools","Tools"],["academy","Academy"]];
+  const navLinks = [["markets","Markets"],["terminal","Terminal"],["strategy","5 EMA Lab"],["smc","SMC Lab"],["academy","Academy"]];
   return h("header", null,
     h("nav", null,
       h("a", {"className":"brand","href":"#home"},
@@ -35,6 +48,7 @@ function Navigation() {
       ),
       h("button", {className:"menu",id:"menuBtn",type:"button","aria-label":"Toggle navigation","aria-expanded":open,onClick:()=>setOpen(x=>!x)}, "☰"),
       h("div",{className:open?"links open":"links",id:"links"},
+        h(PopularToolsMenu,{closeMenu:()=>setOpen(false)}),
         ...navLinks.map(([id,label])=>h("a",{key:id,href:"#"+id,onClick:()=>setOpen(false)},label)),
         h("button",{className:"btn ghost",id:"accountBtn",type:"button",onClick:()=>setOpen(false)},signedIn?"My account":"Sign in")
       )
@@ -210,10 +224,10 @@ function MarketPulse() {
         )
       )
     ),
-    h("div", {"className":"analytics-grid","style":{"marginTop":"14px"}},
+    h("div", {"className":"analytics-grid","id":"pullers-draggers","style":{"marginTop":"14px"}},
       h("div", {"className":"panel"},
         h("h3", {"className":"up"}, "Top Pullers"),
-        h("p", {"className":"small muted"}, "Positive estimated impact on the index"),
+        h("p", {"className":"small muted"}, "Positive estimated impact on the index · ",h("a",{href:"#pulse",className:"link"},"Change index")),
         h("div", {"className":"table-scroll"},
           h("table", {"className":"data-table"},
             h("thead", null,
@@ -516,24 +530,46 @@ function SmcLab() {
 }
 
 function ResearchTools() {
-  return h("section", {"className":"section","id":"tools"},
-    h("div", {"className":"heading"},
-      h("div", null,
-        h("span", {"className":"kicker"}, "Analysis tools"),
-        h("h2", null, "Research smarter")
-      )
-    ),
-    h("div", {"className":"tools"},
-      h("div", {"className":"panel"},
-        h("h3", null, "Quant Scanner"),
-        h("p", null, "Browse asset classes and open their charts for technical analysis. Automated screening rules will require a separate licensed data API."),
-        h("a", {"href":"#markets","className":"btn ghost"}, "Browse markets")
+  return h("section",{className:"section",id:"tools"},
+    h("div",{className:"heading"},h("h2",null,"Popular Tools")),
+    h("div",{className:"tools"},...popularTools.map(([id,label,desc])=>h("article",{className:"panel",key:id},h("h3",null,label),h("p",null,desc),h("a",{href:"#"+id,className:"btn ghost"},"Open "+label))))
+  );
+}
+function Scanner() {
+  return h("section",{className:"section",id:"scanner"},
+    h("div",{className:"heading"},h("h2",null,"Quant Scanner"),h("span",{className:"tag"},"Loaded data")),
+    h("div",{className:"panel"},
+      h("div",{className:"market-controls"},
+        h("label",{className:"field-inline"},"Universe",h("select",{id:"scannerUniverse",className:"input-dark"},h("option",{value:"index"},"Selected index constituents"),h("option",{value:"momentum"},"Loaded candle instruments"))),
+        h("input",{id:"scannerSearch",className:"input-dark",placeholder:"Search symbol","aria-label":"Search scanner symbols"}),
+        h("label",{className:"field-inline"},"Filter",h("select",{id:"scannerFilter",className:"input-dark"},...["All","Advancing","Declining","Unchanged","Bullish score","Bearish score","Golden zone"].map((n,i)=>h("option",{key:n,value:String(i)},n)))),
+        h("label",{className:"field-inline"},"Sort",h("select",{id:"scannerSort",className:"input-dark"},...["Top gainers","Top losers","Strongest move","Highest rating","Lowest rating"].map((n,i)=>h("option",{key:n,value:String(i)},n))))
       ),
-      h("div", {"className":"panel"},
-        h("h3", null, "Quant Meter"),
-        h("p", null, "Explore market breadth and estimated constituent impact. Load an authorized snapshot or test the explicitly labeled fictional example."),
-        h("a", {"href":"#pulse","className":"btn ghost"}, "Open Market Pulse")
-      )
+      h("p",{className:"small muted",id:"scannerSource",role:"status"}),
+      h("div",{className:"table-scroll"},h("table",{className:"data-table"},h("thead",null,h("tr",null,...["Symbol","Last price","Change %","Rating","Source / time","Open"].map(n=>h("th",{key:n},n)))),h("tbody",{id:"scannerRows"}))),
+      h("p",{className:"small muted"},"Index changes use the selected snapshot's previous close. Candle changes compare the last two completed candles. Demo and imported data are labeled; no real-time scan of all NSE stocks."),
+      h("div",{className:"actions"},h("a",{href:"#pulse",className:"btn ghost"},"Load index data"),h("a",{href:"#strategy",className:"btn ghost"},"Fetch candles"),h("a",{href:"#quantMeter",className:"btn ghost"},"Import stock candles"))
+    )
+  );
+}
+function Portfolio() {
+  const field=(id,label,props={})=>h("label",{className:"field-inline",style:{flex:"1 1 145px",display:"grid",gap:"5px"}},label,h("input",{id,className:"input-dark",required:true,...props}));
+  return h("section",{className:"section",id:"portfolio"},
+    h("div",{className:"heading"},h("h2",null,"Quant Portfolio"),h("span",{className:"tag"},"Manual holdings")),
+    h("div",{className:"panel"},
+      h("p",{className:"small muted",style:{marginTop:0}},"Track holdings on this browser. Enter your quantities, average cost and latest price manually. No broker connection; data is not synced to your account."),
+      h("form",{id:"portfolioForm"},h("div",{className:"market-controls"},
+        field("pfSymbol","Symbol",{type:"text",maxLength:30,placeholder:"NSE:RELIANCE"}),
+        h("label",{className:"field-inline",style:{flex:"0 1 105px",display:"grid",gap:"5px"}},"Currency",h("select",{id:"pfCurrency",className:"input-dark"},h("option",null,"INR"),h("option",null,"USD"))),
+        field("pfQty","Quantity",{type:"number",min:"0.00000001",step:"any",placeholder:"10"}),
+        field("pfAvg","Average buy price",{type:"number",min:"0.00000001",step:"any",placeholder:"1000"}),
+        field("pfLast","Current price",{type:"number",min:0,step:"any",placeholder:"1050"})
+      ),
+      h("div",{className:"actions",style:{marginTop:"14px"}},h("button",{className:"btn",id:"pfSave",type:"submit"},"Add holding"),h("button",{className:"btn ghost",id:"pfCancel",type:"button",hidden:true},"Cancel edit")),
+      h("p",{id:"pfStatus",className:"small",role:"status"})),
+      h("div",{id:"pfTotals",className:"tools",style:{marginBottom:"15px"}}),
+      h("div",{className:"table-scroll"},h("table",{className:"data-table"},h("thead",null,h("tr",null,...["Symbol / currency","Quantity","Avg cost","Current","Invested","Value","P&L","P&L %","Actions"].map(n=>h("th",{key:n},n)))),h("tbody",{id:"pfRows"}))),
+      h("p",{className:"small muted"},"Unrealized P&L excludes fees and taxes. INR and USD totals are kept separate; no FX conversion. Browser storage is visible to anyone with access to this browser profile.")
     )
   );
 }
@@ -561,6 +597,29 @@ function Academy() {
         h("h3", null, "Risk management"),
         h("p", null, "Understand leverage, drawdowns and trade journaling."),
         h("button", {"className":"btn ghost lesson","data-lesson":"2"}, "Read lesson")
+      )
+    )
+  );
+}
+
+function ContactSupport() {
+  return h("section", {id:"support","aria-labelledby":"supportHeading",style:{
+    margin:"24px 0 32px",padding:"clamp(24px,5vw,55px)",borderRadius:"18px",
+    border:"1px solid #2a5360",background:"radial-gradient(ellipse at 95% 0%, #164f51 0%, transparent 55%), linear-gradient(130deg, #101d32, #102b36)"
+  }},
+    h("div", {style:{display:"flex",alignItems:"center",justifyContent:"space-between",flexWrap:"wrap",gap:"28px"}},
+      h("div", {style:{flex:"1 1 320px",minWidth:0}},
+        h("span", {style:{color:"#77e4bd",fontSize:"13px",fontWeight:700}}, "Contact & support"),
+        h("h2", {id:"supportHeading",style:{fontSize:"clamp(26px,3.6vw,42px)",lineHeight:1.15,margin:"9px 0 12px"}}, "Have questions about Quant Capital?"),
+        h("p", {style:{color:"#bdcedf",maxWidth:"540px",margin:0}}, "Contact us on WhatsApp for help with the platform, features and educational resources.")
+      ),
+      h("div", {style:{flex:"0 1 290px",maxWidth:"100%"}},
+        h("a", {href:"https://wa.me/919835544249",target:"_blank",rel:"noopener noreferrer",
+          "aria-label":"Chat on WhatsApp at +91 98355 44249",
+          style:{display:"flex",alignItems:"center",justifyContent:"center",flexWrap:"wrap",gap:"10px",background:"#25d366",color:"#062a19",borderRadius:"10px",padding:"14px 18px",fontWeight:750,textAlign:"center",boxShadow:"0 8px 25px #061a2633"}},
+          h("span", {"aria-hidden":"true",style:{fontSize:"20px"}}, "✆"), "Chat on WhatsApp"
+        ),
+        h("p", {style:{color:"#c3d9df",textAlign:"center",fontSize:"15px",margin:"10px 0 0"}}, "+91 98355 44249")
       )
     )
   );
@@ -630,7 +689,7 @@ function App() {
   return h(React.Fragment, null,
     h(Navigation), h(MarketTicker), h(Hero),
     h("p", {id:"startupError",role:"alert",className:"notice",hidden:true}),
-    h("main",{className:"wrap"},h(MarketCoverage), h(MarketTerminal), h(MarketPulse), h(EmaLab), h(SmcLab), h(ResearchTools), h(Academy), h(Footer)),
+    h("main",{className:"wrap"},h(MarketCoverage), h(MarketTerminal), h(MarketPulse), h(EmaLab), h(SmcLab), h(ResearchTools), h(Scanner), h(Portfolio), h(Academy), h(ContactSupport), h(Footer)),
     h(AccountDialog), h(LessonDialog)
   );
 }

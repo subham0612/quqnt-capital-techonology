@@ -51,6 +51,7 @@ function csvRows(raw,header){
 function setNum(id,n,suffix=""){const el=$(id);el.textContent=signed(n)+suffix;el.classList.toggle("up",n>0);el.classList.toggle("down",n<0)}
 function renderPulse(close,rows,source,meta){
  const result=rows.map(([symbol,weight,prev,last])=>({symbol,weight,change:100*(last-prev)/prev,impact:close*weight/100*(last-prev)/prev}));
+ scannerSnapshot={index:$("pulseIndex").value,source,meta,rows:result.map((r,i)=>({symbol:r.symbol,last:rows[i][3],change:r.change,rating:null,source}))};renderScanner();
  const pos=result.filter(r=>r.change>0),neg=result.filter(r=>r.change<0),flat=result.length-pos.length-neg.length;
  const score=100*(pos.length+flat*.5)/result.length;
  const weight=result.reduce((n,r)=>n+r.weight,0);
@@ -272,7 +273,7 @@ function mountMeter(){
 #quantMeter .qm-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-top:12px}#quantMeter .qm-tile{display:block;text-align:left;color:#e8efff;background:#0d1929;border:1px solid #30435f;border-radius:12px;padding:14px;cursor:pointer;min-width:0}#quantMeter .qm-tile[aria-pressed=true]{border-color:#72b8ff;background:#142740}#quantMeter .qm-tile strong{font-size:20px;display:block;margin:8px 0}#quantMeter .qm-tile small{display:block;overflow-wrap:anywhere;color:#a5b5cd}#quantMeter .qm-sub{color:#a5b5cd;font-size:12px;margin:7px 0;line-height:1.5;overflow-wrap:anywhere}#quantMeter .qm-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}#quantMeter details{margin-top:16px}#quantMeter summary{cursor:pointer;color:#9dc9ff}#quantMeter input[type=file]{max-width:100%;color:#a5b5cd}#quantMeter .qm-zone{font-weight:700;font-size:17px}@media(max-width:700px){#quantMeter{padding:12px}#quantMeter .qm-grid{grid-template-columns:1fr}}
 </style><div class="qm-head"><div><h3>Quant Momentum Meter</h3><p class="qm-sub">Individual instrument rating · −100 to +100 · completed candles</p></div><div class="qm-controls"><label for="qmFilter" class="small">Watchlist filter</label><select id="qmFilter" class="input-dark"><option value="all">All instruments</option><option value="bull">Bullish</option><option value="bear">Bearish</option><option value="neutral">Neutral</option><option value="gold">Golden zone</option></select></div></div>
 <div class="qm-grid"><div class="qm-card"><div id="qmSymbol" class="small"></div><div class="qm-score" id="qmScore">—</div><div class="qm-zone" id="qmZone">—</div><div class="qm-track" role="meter" aria-label="Momentum rating" aria-valuemin="-100" aria-valuemax="100" id="qmTrack"><div class="qm-pin" id="qmPin"></div></div><div class="qm-labels"><span>−100</span><span>−75</span><span>0</span><span>+75</span><span>+100</span></div><p id="qmSource" class="qm-sub"></p><p id="qmReversal" class="qm-sub" aria-live="polite"></p></div><div class="qm-card"><div class="row"><strong>Rating history</strong><span class="small" style="color:#efc76b">Gold zone: ±75 to ±100</span></div><canvas id="qmHistory" class="qm-history" role="img" aria-label="Historical momentum rating from minus 100 to plus 100"></canvas><p class="qm-sub">Green: bullish · Red: bearish · Gold: strong momentum · Dots: reversal rule triggered</p></div></div>
-<div id="qmList" class="qm-list"></div><p class="qm-sub">Gold/BTC: fetch market candles above; each card shows its own data source and timestamp. Updated on fetch, not tick-by-tick. Stock CSVs are historical imports, not live quotes.</p>
+<div id="qmList" class="qm-list"></div><p class="qm-sub"><a class="link" href="#pulse">Open index sentiment / market breadth</a></p><p class="qm-sub">Gold/BTC: fetch market candles above; each card shows its own data source and timestamp. Updated on fetch, not tick-by-tick. Stock CSVs are historical imports, not live quotes.</p>
 <details><summary>Add an individual stock from OHLC CSV</summary><p class="qm-sub">At least 25 completed candles, sorted oldest first. Header: time,open,high,low,close. UTC ISO timestamps, e.g. 2025-01-06T09:15:00Z. Session gaps allowed.</p><div class="qm-controls"><input id="qmTicker" class="input-dark" placeholder="e.g. NSE:RELIANCE" maxlength="30" aria-label="Stock symbol"><select id="qmTf" class="input-dark" aria-label="Imported candle interval"><option>5m</option><option>15m</option><option>1h</option></select><input id="qmCsvFile" type="file" accept=".csv,text/csv" aria-label="Historical candle CSV"><button id="qmImport" class="btn ghost">Add stock</button></div><p id="qmImportStatus" class="qm-sub" role="status"></p></details>
 <details><summary>How the rating is calculated</summary><p class="qm-sub">45% EMA 5 vs EMA 20 gap, normalized by 2 × ATR 14; 35% five-candle price change, normalized by 3 × ATR 14; 20% centered RSI 14. Each component is bounded to −1…+1. Scores ≥20 bullish, ≤−20 bearish, otherwise neutral; absolute score ≥75 is the Golden Zone. Reversal is marked after two consecutive closes in the opposite directional zone, following an established directional zone. This is an original research rule, not a probability, trade recommendation, or guaranteed confirmation.</p></details>`;
  $("strategy").querySelector(".strategy-layout").before(box);
@@ -308,6 +309,7 @@ function renderMeter(){
  for(const [key,e] of meterBook){const p=e.points.at(-1),s=p.score;if(meterFilter!=="all"&&!(meterFilter==="bull"&&s>=20||meterFilter==="bear"&&s<=-20||meterFilter==="neutral"&&Math.abs(s)<20||meterFilter==="gold"&&Math.abs(s)>=75))continue;
   const btn=document.createElement("button");btn.className="qm-tile";btn.setAttribute("aria-pressed",String(e===entry));const title=document.createElement("span");title.textContent=e.asset+" · "+e.tf;const value=document.createElement("strong");value.textContent=signed(s,0)+" · "+meterZone(s);value.style.color=meterColor(s);const meta=document.createElement("small");meta.textContent=e.source;const time=document.createElement("small");time.textContent=p.time.slice(0,16).replace("T"," ")+" UTC";btn.append(title,value,meta,time);btn.onclick=()=>{meterFocus=key;renderMeter()};list.append(btn)}
  if(!list.children.length){const p=document.createElement("p");p.className="qm-sub";p.textContent="No instruments in this zone.";list.append(p)}
+ renderScanner();
 }
 let meterLastCandles=null;
 function updateActiveMeter(){
@@ -335,6 +337,96 @@ $("runStrategy").onclick=()=>{try{
  const rows=csvRows($("strategyCsv").value,"time,open,high,low,close");if(rows.length<25)throw Error("At least 25 completed candles are required.");const step=stepMinutes[$("strategyTf").value]*60000;let prior=null;const data=rows.map((r,i)=>{if(r.length!==5||!r.slice(1).every(numeric)||!/^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d{1,3})?)?Z$/.test(r[0]))throw Error("Invalid row "+(i+2));const t=Date.parse(r[0]);if(!Number.isFinite(t)||(prior!==null&&(t<=prior||t-prior!==step)))throw Error("Candles must be consecutive UTC timestamps at the selected interval; row "+(i+2));prior=t;const [open,high,low,close]=r.slice(1).map(Number);if(Math.min(open,high,low,close)<=0||high<Math.max(open,close)||low>Math.min(open,close))throw Error("Invalid OHLC values on row "+(i+2));return {time:new Date(t).toISOString(),open,high,low,close}});
  activeCandles=data;activeSource="USER CSV · not verified";$("strategyError").textContent="Backtest calculated from supplied candles.";$("strategyError").className="small success";renderStrategy()
  }catch(e){$("strategyError").textContent=e.message;$("strategyError").className="small error"}};
+// Scanner uses loaded data only; no additional provider requests.
+let scannerSnapshot=null;
+function scannerFilterSort(rows,search,filter,sort){
+ const q=search.trim().toUpperCase();
+ const result=rows.filter(r=>r.symbol.toUpperCase().includes(q)&&(
+ filter===0||filter===1&&r.change>0||filter===2&&r.change<0||filter===3&&r.change===0||
+ filter===4&&r.rating!==null&&r.rating>=20||filter===5&&r.rating!==null&&r.rating<=-20||filter===6&&r.rating!==null&&Math.abs(r.rating)>=75));
+ const rank=(a,b)=>sort===1?a.change-b.change:sort===2?Math.abs(b.change)-Math.abs(a.change):sort===3?(b.rating??-Infinity)-(a.rating??-Infinity):sort===4?(a.rating??Infinity)-(b.rating??Infinity):b.change-a.change;
+ return result.sort((a,b)=>rank(a,b)||a.symbol.localeCompare(b.symbol));
+}
+function renderScanner(){
+ if(!$("scannerRows"))return;
+ const index=$("scannerUniverse").value==="index";
+ const source=index?(scannerSnapshot?scannerSnapshot.source+" · "+scannerSnapshot.index+" · "+scannerSnapshot.meta:"No index snapshot loaded"):"Loaded candles · changes are per selected candle interval";
+ const data=index?(scannerSnapshot?.rows||[]):Array.from(meterBook,([key,e])=>{
+  const last=e.candles.at(-1),prev=e.candles.at(-2),score=e.points.at(-1).score;
+  return {key,symbol:e.asset+" · "+e.tf,last:last.close,change:100*(last.close-prev.close)/prev.close,rating:score,source:e.source+" · "+last.time.slice(0,16).replace("T"," ")+" UTC"};
+ });
+ let filter=$("scannerFilter"),sort=$("scannerSort");
+ for(const o of filter.options)if(Number(o.value)>=4)o.disabled=index;
+ for(const o of sort.options)if(Number(o.value)>=3)o.disabled=index;
+ if(index&&Number(filter.value)>=4)filter.value="0";if(index&&Number(sort.value)>=3)sort.value="0";
+ const rows=scannerFilterSort(data,$("scannerSearch").value,Number(filter.value),Number(sort.value)),body=$("scannerRows");body.replaceChildren();
+ $("scannerSource").textContent=source+" · "+rows.length+" matches"+(rows.length>200?" · showing first 200":"");
+ for(const r of rows.slice(0,200)){
+  const tr=document.createElement("tr");const cols=[r.symbol,Number(r.last).toLocaleString("en-IN",{maximumFractionDigits:6}),signed(r.change)+"%",r.rating===null?"—":signed(r.rating,0),r.source];
+  cols.forEach((v,i)=>{const td=document.createElement("td");td.textContent=v;if(i===2)td.className=r.change>0?"up":r.change<0?"down":"";if(i===3&&r.rating!==null)td.style.color=meterColor(r.rating);tr.append(td)});
+  const td=document.createElement("td"),link=document.createElement("a");link.className="link";link.href=index?"#pullers-draggers":"#quantMeter";link.textContent=index?"Index":"Meter";
+  if(!index)link.onclick=()=>{meterFocus=r.key;renderMeter()};td.append(link);tr.append(td);body.append(tr);
+ }
+ if(!rows.length){const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=6;td.className="empty-row";td.textContent="No matching instruments. Change filter or load data.";tr.append(td);body.append(tr)}
+}
+function setupScanner(){
+ for(const id of ["scannerUniverse","scannerFilter","scannerSort"])$(id).addEventListener("change",renderScanner);
+ $("scannerSearch").addEventListener("input",renderScanner);
+}
+// Portfolio uses user-entered values, separate currency ledgers, and local storage only.
+const PF_STORAGE="quant-capital-portfolio-v1";
+function holdingValid(r){
+ return r&&typeof r.id==="string"&&typeof r.symbol==="string"&&/^[A-Z0-9][A-Z0-9:._/-]{0,29}$/.test(r.symbol)&&["INR","USD"].includes(r.currency)&&
+ [r.qty,r.avg,r.last].every(v=>typeof v==="number"&&Number.isFinite(v)&&v>=0&&v<=1e12)&&r.qty>0&&r.avg>0;
+}
+function portfolioMath(r){
+ const invested=r.qty*r.avg,value=r.qty*r.last,pnl=value-invested;
+ return {invested,value,pnl,pct:100*pnl/invested};
+}
+function portfolioTotals(holdings){
+ const totals={};
+ for(const r of holdings){const a=portfolioMath(r),t=totals[r.currency]||(totals[r.currency]={invested:0,value:0,pnl:0});t.invested+=a.invested;t.value+=a.value;t.pnl+=a.pnl}
+ return totals;
+}
+function setupPortfolio(){
+ let holdings=[],editing=null,storageOK=true;
+ try{let raw=JSON.parse(localStorage.getItem(PF_STORAGE)||"[]");if(Array.isArray(raw))holdings=raw.filter(holdingValid).slice(0,500)}catch{storageOK=false}
+ const fmt=(v,c)=>new Intl.NumberFormat("en-IN",{style:"currency",currency:c,maximumFractionDigits:2}).format(v);
+ const status=(msg,error=false)=>{$("pfStatus").textContent=msg;$("pfStatus").className=error?"small error":"small muted"};
+ function save(){try{localStorage.setItem(PF_STORAGE,JSON.stringify(holdings));storageOK=true}catch{storageOK=false}return storageOK}
+ function reset(){editing=null;$("portfolioForm").reset();$("pfSave").textContent="Add holding";$("pfCancel").hidden=true}
+ function render(){
+  const totals=$("pfTotals");totals.replaceChildren();
+  for(const [currency,t] of Object.entries(portfolioTotals(holdings))){
+   const card=document.createElement("div");card.className="panel";const heading=document.createElement("h3");heading.textContent=currency+" holdings";card.append(heading);const metrics=document.createElement("div");metrics.className="metrics";
+   for(const [label,value] of [["Invested",t.invested],["Market value",t.value],["Unrealized P&L",t.pnl]]){const box=document.createElement("div");box.className="metric";const span=document.createElement("span"),strong=document.createElement("strong");span.textContent=label;strong.textContent=fmt(value,currency);if(label==="Unrealized P&L")strong.className=value>0?"up":value<0?"down":"";box.append(span,strong);metrics.append(box)}
+   card.append(metrics);totals.append(card)
+  }
+  const body=$("pfRows");body.replaceChildren();
+  for(const r of holdings){
+   const tr=document.createElement("tr"),a=portfolioMath(r);const cols=[r.symbol+" · "+r.currency,r.qty.toLocaleString("en-IN",{maximumFractionDigits:8}),fmt(r.avg,r.currency),fmt(r.last,r.currency),fmt(a.invested,r.currency),fmt(a.value,r.currency),fmt(a.pnl,r.currency),signed(a.pct)+"%"];
+   cols.forEach((v,i)=>{const td=document.createElement("td");td.textContent=v;if(i>=6)td.className=a.pnl>0?"up":a.pnl<0?"down":"";tr.append(td)});
+   const td=document.createElement("td");for(const label of ["Edit","Remove"]){const b=document.createElement("button");b.type="button";b.className="subtle";b.style.marginLeft="8px";b.textContent=label;b.onclick=()=>{
+    if(label==="Edit"){editing=r.id;for(const [id,v] of [["pfSymbol",r.symbol],["pfCurrency",r.currency],["pfQty",r.qty],["pfAvg",r.avg],["pfLast",r.last]])$(id).value=v;$("pfSave").textContent="Save changes";$("pfCancel").hidden=false;$("pfSymbol").focus()}
+    else {if(!confirm("Remove "+r.symbol+" from this portfolio?"))return;holdings=holdings.filter(x=>x.id!==r.id);if(editing===r.id)reset();const ok=save();render();status(ok?"Holding removed.":"Removed for this session; browser storage unavailable.",!ok)}
+   };td.append(b)}tr.append(td);body.append(tr);
+  }
+  if(!holdings.length){const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=9;td.className="empty-row";td.textContent="No holdings yet. Use the form above to add one.";tr.append(td);body.append(tr)}
+ }
+ $("portfolioForm").onsubmit=e=>{
+  e.preventDefault();
+  const id=editing||(globalThis.crypto?.randomUUID?.()||String(Date.now())+"-"+Math.random().toString(36).slice(2));
+  const r={id,symbol:$("pfSymbol").value.trim().toUpperCase(),currency:$("pfCurrency").value,qty:Number($("pfQty").value),avg:Number($("pfAvg").value),last:Number($("pfLast").value)};
+  if(!["pfQty","pfAvg","pfLast"].every(x=>numeric($(x).value))||!holdingValid(r)){status("Enter a valid symbol and finite quantity, average price and current price.",true);return}
+  if(!editing&&holdings.length>=500){status("Portfolio limit is 500 holdings.",true);return}
+  if(editing)holdings=holdings.map(x=>x.id===editing?r:x);else holdings.push(r);
+  const ok=save();reset();render();status(ok?"Holding saved on this browser.":"Holding saved for this session only; browser storage unavailable.",!ok)
+ };
+ $("pfCancel").onclick=()=>{reset();status("Edit cancelled.")};
+ render();if(!storageOK)status("Saved holdings could not be loaded; browser storage may be unavailable.",true)
+}
+
+setupScanner();setupPortfolio();
 loadPulseDemo();loadStrategyDemo();let resizeTimer;window.addEventListener("resize",()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(renderStrategy,100)});
 
 // Signed-in owner-only connector; no market-data secret in this browser.
