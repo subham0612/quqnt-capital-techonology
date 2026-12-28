@@ -30,7 +30,7 @@ function Navigation() {
     window.addEventListener("qct:session", update);
     return () => window.removeEventListener("qct:session", update);
   }, []);
-  const navLinks = [["markets","Markets"],["india-markets","NSE / BSE"],["terminal","Terminal"],["strategy","Quant Algorithm"],["smc","SMC Lab"],["academy","Academy"]];
+  const navLinks = [["markets","Markets"],["india-markets","NSE / BSE"],["terminal","Terminal"],["strategy","Quant Algorithm"],["quant-algo","Pro · Quant Algo"],["smc","SMC Lab"],["academy","Academy"]];
   return h("header", null,
     h("nav", null,
       h("a", {"className":"brand","href":"#home"},
@@ -670,6 +670,44 @@ function ContactSupport() {
   );
 }
 
+function QuantAlgoPro(){
+  const [username,setUsername]=React.useState("");
+  const valid=/^[A-Za-z0-9_.-]{1,40}$/.test(username.trim());
+  // Launch remains disabled until owner provides an approved hosted checkout.
+  const checkoutURL=""; 
+  const checkoutReady=/^https:\/\//.test(checkoutURL);
+  const request=()=>{if(!valid)return;const message="Hello Quant Capital, I am interested in Quant Algo at ₹9,999/month. My TradingView username: "+username.trim()+". Please confirm availability and subscription terms before payment.";window.open("https://wa.me/919835544249?text="+encodeURIComponent(message),"_blank","noopener,noreferrer");};
+  return h("section",{id:"quant-algo",className:"qa-pro"},
+    h("style",null,`
+      .qa-pro{margin:48px 0;padding:36px;border:1px solid #355478;border-radius:24px;background:radial-gradient(ellipse at 15% 0%,#1a3558,#0b1526 65%);display:grid;grid-template-columns:1.25fr .85fr;gap:32px;align-items:center}
+      .qa-pro h2{margin:8px 0 12px;font-size:clamp(2.4rem,5vw,4.2rem);letter-spacing:-.055em;line-height:1.05}
+      .qa-pro h2 span{color:#94c6ff}.qa-pro .qa-sub{font-size:18px;color:#c0d2e9;max-width:540px}
+      .qa-pro .qa-feature-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:24px 0}.qa-pro .qa-feature{border-top:1px solid #32475e;padding:14px 0;color:#adc2dc;font-size:13px}.qa-feature strong{display:block;font-size:16px;color:#edf4ff;margin-bottom:4px}
+      .qa-pro .qa-price{background:#101e32;border:1px solid #3e608a;border-radius:18px;padding:25px;box-shadow:0 12px 35px #0003}
+      .qa-pro .qa-price h3{margin:0 0 8px;font-size:18px}.qa-pro .qa-amount{font-size:clamp(2.2rem,4vw,3.2rem);font-weight:800;letter-spacing:-.055em;line-height:1.2}.qa-pro .qa-price small{font-size:13px;color:#abc0d9;letter-spacing:0;font-weight:400}
+      .qa-pro .qa-price input{width:100%}.qa-pro .qa-price button{width:100%;margin-top:8px}.qa-pro .qa-price p{font-size:13px;color:#b1c3d9}.qa-pro .qa-steps{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:13px;color:#91b6e6}
+      @media(max-width:760px){.qa-pro{grid-template-columns:1fr;padding:20px}.qa-pro .qa-feature-grid{grid-template-columns:1fr}.qa-pro .qa-price{padding:18px}}
+    `),
+    h("div",null,h("span",{className:"kicker"},"TradingView indicator"),
+      h("h2",null,"Quant ",h("span",null,"Algo")),
+      h("p",{className:"qa-sub"},"A rules-based chart overlay for identifying trend continuation setups with liquidity sweeps, momentum and volatility filters."),
+      h("div",{className:"qa-feature-grid"},
+        ...[["BUY / SELL markers","Signals confirmed at candle close, not forecasts."],["Liquidity & momentum","34/89 EMA trend, sweep, RSI and breakout."],["1:2 planned R:R","ATR-based reference stop and target."],["Chart alerts","Works on standard OHLC chart timeframes."]].map(([title,desc])=>h("div",{key:title,className:"qa-feature"},h("strong",null,title),desc))
+      ),
+      h("div",{className:"qa-steps"},"Request access",h("span",{"aria-hidden":true},"→"),"Verified purchase",h("span",{"aria-hidden":true},"→"),"TradingView invitation"),
+      h("p",{className:"small muted"},"Independent research tool; no automatic orders or guaranteed return. TradingView account and chart data are separate.")
+    ),
+    h("div",{className:"qa-price"},h("h3",null,"Monthly access"),h("div",{className:"qa-amount"},"₹9,999 ",h("small",null,"/ month")),
+      h("p",null,checkoutReady?"Checkout available. Access is granted after verified payment.":"Planned price. Enrollment is not open yet; payments are not being collected."),
+      h("form",{onSubmit:e=>{e.preventDefault();request();}},
+        h("label",{className:"field"},"TradingView username",h("input",{type:"text",value:username,onChange:e=>setUsername(e.target.value),required:true,maxLength:40,placeholder:"Your TradingView username",autoComplete:"off",pattern:"[A-Za-z0-9_.-]{1,40}"})),
+        h("button",{type:"submit",className:"btn",disabled:!valid},"Request access on WhatsApp")
+      ),
+      checkoutReady?h("a",{className:"btn ghost",href:checkoutURL,target:"_blank",rel:"noopener noreferrer"},"Open secure checkout"):null,
+      h("p",null,"Do not share your TradingView password. Subscription terms and availability must be confirmed before purchase.")
+    )
+  );
+}
 function Footer() {
   return h("footer", {"className":"foot"},
     h("div", {"className":"row"},
@@ -703,10 +741,56 @@ function AccountDialog() {
         h("button", {"type":"button","id":"resetBtn","className":"subtle"}, "Forgot password?")
       )
     ),
+    h("style",null,`
+      #authDialog.qct-account-drawer{position:fixed;inset:12px 12px 12px auto;margin:0;width:min(470px,calc(100% - 24px));height:calc(100dvh - 24px);max-height:calc(100dvh - 24px);max-width:none;padding:24px;border:1px solid #344c70;border-radius:20px;background:#0d182a;box-shadow:-12px 0 70px #0009;overflow-y:auto}
+      #authDialog.qct-account-drawer[open]{display:flex;flex-direction:column;animation:qctDrawerIn .24s ease-out}
+      @keyframes qctDrawerIn{from{opacity:0;transform:translateX(26px)}to{opacity:1;transform:translateX(0)}}
+      @media(prefers-reduced-motion:reduce){#authDialog.qct-account-drawer[open]{animation:none}}
+      #accountPanel:not([hidden]){display:flex;flex-direction:column;flex:1;gap:20px}
+      .qct-account-identity{display:flex;gap:14px;align-items:center;background:#172b47;border:1px solid #304c70;border-radius:14px;padding:18px;margin-top:12px}
+      .qct-avatar{display:grid;place-items:center;flex:none;width:54px;height:54px;border-radius:15px;background:#376dc7;color:white;font-size:21px;font-weight:800}
+      .qct-account-identity strong{display:block;font-size:20px;overflow-wrap:anywhere}.qct-account-identity small{display:block;color:#b3c4dc;overflow-wrap:anywhere}
+      .qct-account-nav{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+      .qct-account-nav button{min-width:0;cursor:pointer;display:flex;gap:9px;align-items:center;text-align:left;font:inherit;font-size:13px;font-weight:650;padding:12px 10px;color:#dce8fa;background:#111f34;border:1px solid #2c405d;border-radius:9px}
+      .qct-account-nav button[aria-pressed=true]{background:#23456c;border-color:#75adff;color:#fff}.qct-account-icon{font-size:19px;color:#8bbaff;flex:none}
+      .qct-account-detail{padding:18px;border:1px solid #2b4263;border-radius:14px;background:#101e33}.qct-account-detail h4{margin:0 0 12px;font-size:17px}
+      .qct-account-detail .field{margin-bottom:12px}.qct-account-detail select,.qct-account-detail input{width:100%;min-width:0}.qct-account-detail p{overflow-wrap:anywhere}
+      .qct-account-bottom{margin-top:auto;padding-top:16px;border-top:1px solid #2d405a;display:flex;justify-content:flex-end}
+      #signOutBtn{border-color:#73505c;color:#ffb0ba;background:#291e2d}
+      #authDialog [hidden]{display:none!important}
+      @media(max-width:420px){#authDialog.qct-account-drawer{padding:16px}.qct-account-nav button{padding:10px 8px}.qct-account-icon{font-size:15px}}
+    `),
     h("div", {"id":"accountPanel","hidden":true},
-      h("p", {"className":"muted"}, "Signed-in account"),
-      h("p", {"id":"accountEmail","style":{"overflowWrap":"anywhere"}}),
-      h("button", {"className":"btn ghost","id":"signOutBtn"}, "Sign out")
+      h("div",{className:"qct-account-identity"},
+        h("div",{className:"qct-avatar",id:"accountInitials","aria-hidden":true},"Q"),
+        h("div",{style:{minWidth:0}},h("strong",{id:"accountGreeting"},"Your account"),h("small",{id:"accountEmail"}))
+      ),
+      h("nav",{className:"qct-account-nav","aria-label":"Account sections"},
+        ...[["profile","◎","My Profile"],["preferences","⚙","Trading Preferences"],["billing","▤","Billing History"],["partner","◇","Partner Program"],["youtube","▶","YouTube Channel"],["telegram","➤","Telegram Alerts"]].map(([id,icon,label])=>h("button",{type:"button",key:id,"data-account-tab":id,"aria-pressed":id==="profile","aria-controls":"accountDetail"+id},h("span",{className:"qct-account-icon","aria-hidden":true},icon),label))
+      ),
+      h("section",{id:"accountDetailprofile",className:"qct-account-detail","data-account-detail":"profile"},
+        h("h4",null,"Profile details"),
+        h("form",{id:"accountProfileForm"},
+          h("label",{className:"field"},"Display name",h("input",{id:"accountName",type:"text",required:true,maxLength:80,autoComplete:"name"})),
+          h("p",{className:"muted small"},"Your sign-in email is shown above."),
+          h("button",{id:"saveAccountProfile",className:"btn",type:"submit"},"Save profile")
+        )
+      ),
+      h("section",{id:"accountDetailpreferences",className:"qct-account-detail","data-account-detail":"preferences",hidden:true},
+        h("h4",null,"Quant Algorithm preferences"),
+        h("form",{id:"accountPrefsForm"},
+          h("label",{className:"field"},"Preferred instrument",h("select",{id:"prefAsset",className:"input-dark"},h("option",{value:"BTCUSD"},"Bitcoin · BTCUSD"),h("option",{value:"XAUUSD"},"Gold · XAUUSD"))),
+          h("label",{className:"field"},"Default timeframe",h("select",{id:"prefTf",className:"input-dark"},...algoFrames.map(tf=>h("option",{key:tf,value:tf},tf)))),
+          h("label",{className:"field"},"Research rule",h("select",{id:"prefMode",className:"input-dark"},h("option",{value:"filtered"},"SMC-inspired filter"),h("option",{value:"baseline"},"Breakout baseline"))),
+          h("label",{className:"field"},"Model cost per fill (%)",h("input",{id:"prefCost",type:"number",min:0,max:10,step:0.001,required:true})),
+          h("p",{className:"small muted"},"Risk/reward stays 1:2. Saving applies these settings to the research simulator only."),
+          h("button",{id:"saveAccountPrefs",className:"btn",type:"submit"},"Save & apply")
+        )
+      ),
+      h("section",{id:"accountDetailbilling",className:"qct-account-detail","data-account-detail":"billing",hidden:true},h("h4",null,"Billing history"),h("p",{className:"muted"},"Billing is not connected yet. Invoices and payment history will appear here once a payment service is configured.")),
+      h("section",{id:"accountDetailpartner",className:"qct-account-detail","data-account-detail":"partner",hidden:true},h("h4",null,"Partner program"),h("p",{className:"muted"},"The partner program has not launched. Contact Quant Capital to enquire."),h("a",{className:"btn ghost",href:"https://wa.me/919835544249",target:"_blank",rel:"noopener noreferrer"},"Contact support")),
+      ...[["youtube","YouTube channel"],["telegram","Telegram alerts"]].map(([id,title])=>h("section",{key:id,id:"accountDetail"+id,className:"qct-account-detail","data-account-detail":id,hidden:true},h("h4",null,title),h("p",{id:"accountCommunity"+id,className:"muted"},"Official link has not been configured yet."),h("a",{id:"accountLink"+id,className:"btn ghost",target:"_blank",rel:"noopener noreferrer",hidden:true},"Open "+title))),
+      h("div",{className:"qct-account-bottom"},h("button", {className:"btn ghost",id:"signOutBtn",type:"button"}, "Sign out"))
     )
   );
 }
@@ -734,7 +818,7 @@ function App() {
   return h(React.Fragment, null,
     h(Navigation), h(MarketTicker), h(Hero),
     h("p", {id:"startupError",role:"alert",className:"notice",hidden:true}),
-    h("main",{className:"wrap"},h(MarketCoverage), h(IndianMarkets), h(MarketTerminal), h(MarketPulse), h(GeneeLab), h(SmcLab), h(ResearchTools), h(Scanner), h(Portfolio), h(Academy), h(ContactSupport), h(Footer)),
+    h("main",{className:"wrap"},h(MarketCoverage), h(IndianMarkets), h(MarketTerminal), h(MarketPulse), h(GeneeLab), h(QuantAlgoPro), h(SmcLab), h(ResearchTools), h(Scanner), h(Portfolio), h(Academy), h(ContactSupport), h(Footer)),
     h(AccountDialog), h(LessonDialog)
   );
 }
