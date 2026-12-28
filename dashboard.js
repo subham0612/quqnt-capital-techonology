@@ -112,13 +112,13 @@ function makeCandles(asset,tf){
 // Quant Algorithm: original deterministic trend + breakout algorithm.
 // Signals use only data available at the triggering candle close.
 const geneeBook=new Map(),geneeFetchedAt=new Map();
-function calculateGenee(candles,cost=0){
+function calculateGenee(candles,cost=0.079,mode="filtered"){
  const ema=[],slow=[],rsi=[],atrs=[],signals=[],trades=[];
  let fast=candles[0].close,long=fast,gain=0,loss=0,atr=0,position=null,pending=null,priorRaw=null,lastSignal=null;
  function finish(c,exit,reason){
   const gross=(position.side==="BUY"?exit-position.entry:position.entry-exit)/position.entry*100;
-  const net=gross-cost*(1+exit/position.entry);
-  trades.push({...position,exit,exitTime:c.time,net,reason});position=null;
+  const fees=cost*(1+exit/position.entry),net=gross-fees;
+  trades.push({...position,exit,exitTime:c.time,gross,fees,net,reason});position=null;
  }
  for(let i=0;i<candles.length;i++){
   const c=candles[i],p=candles[i-1];
@@ -130,8 +130,8 @@ function calculateGenee(candles,cost=0){
   if(i<59)continue;
   if(pending&&!position){
    const q=pending;pending=null;const risk=1.5*q.atr,dir=q.side==="BUY"?1:-1;
-   const stop=c.open-dir*risk,target=c.open+dir*4*risk;
-   if(risk>0&&stop>0&&target>0)position={side:q.side,entry:c.open,entryTime:c.time,stop,target,risk,signalTime:q.time};
+   const stop=c.open-dir*risk,target=c.open+dir*2*risk;
+   if(risk>0&&stop>0&&target>0&&(mode==="baseline"||2*risk/c.open*100>=6*cost))position={side:q.side,entry:c.open,entryTime:c.time,stop,target,risk,signalTime:q.time};
   }
   if(position){
    const buy=position.side==="BUY",st=position.stop,tg=position.target;
@@ -141,10 +141,22 @@ function calculateGenee(candles,cost=0){
    else if(buy?c.high>=tg:c.low<=tg)finish(c,tg,"Target");
   }
   const prev=candles.slice(i-10,i),high=Math.max(...prev.map(x=>x.high)),low=Math.min(...prev.map(x=>x.low));
-  const raw=fast>long&&rsi[i]>=55&&c.close>high?"BUY":fast<long&&rsi[i]<=45&&c.close<low?"SELL":null;
-  if(raw&&raw!==priorRaw&&atr>0){
-   const signal={i,side:raw,time:c.time,atr,price:c.close};signals.push(signal);lastSignal=signal;
-   if(!position)pending=signal;
+  let raw=fast>long&&rsi[i]>=55&&c.close>high?"BUY":fast<long&&rsi[i]<=45&&c.close<low?"SELL":null;
+  if(mode==="filtered"){
+   // Causal SMC-inspired sweep/reclaim, momentum and structure confirmation. No future bars.
+   let bullSweep=false,bearSweep=false,bullFvg=false,bearFvg=false;
+   for(let j=i-12;j<i;j++){
+    const b=candles[j],range=candles.slice(j-8,j),lo=Math.min(...range.map(x=>x.low)),hi=Math.max(...range.map(x=>x.high));
+    if(b.low<lo&&b.close>lo)bullSweep=true;
+    if(b.high>hi&&b.close<hi)bearSweep=true;
+   }
+   for(let j=i-3;j<=i;j++){if(candles[j].low>candles[j-2].high)bullFvg=true;if(candles[j].high<candles[j-2].low)bearFvg=true;}
+   const recent=candles.slice(i-5,i),breakUp=c.close>Math.max(...recent.map(x=>x.high)),breakDown=c.close<Math.min(...recent.map(x=>x.low));
+   const body=Math.abs(c.close-c.open),volOk=atr>0&&body>=.25*atr&&body<=2.5*atr&&3*atr/c.close*100>=6*cost;
+   raw=volOk&&fast>long&&fast>ema[i-5]&&rsi[i]>=52&&rsi[i]<=75&&bullSweep&&bullFvg&&breakUp?"BUY":volOk&&fast<long&&fast<ema[i-5]&&rsi[i]<=48&&rsi[i]>=25&&bearSweep&&bearFvg&&breakDown?"SELL":null;
+  }
+  if(raw&&raw!==priorRaw&&atr>0&&!position&&!pending){
+   const signal={i,side:raw,time:c.time,atr,price:c.close};signals.push(signal);lastSignal=signal;pending=signal;
   }
   priorRaw=raw;
  }
@@ -188,7 +200,7 @@ function drawGenee(candles,calc){
  ctx.font="11px system-ui";ctx.fillStyle="#95a8c4";ctx.fillText(list[0].time.slice(11,16)+" UTC",left,h-7);const end=list.at(-1).time.slice(11,16)+" UTC";ctx.fillText(end,right-ctx.measureText(end).width,h-7);
 }
 function smcBacktest(candles,cost){
- const trades=[], rr=4, maxAge=12, tailStart=Math.floor(candles.length*.7);
+ const trades=[], rr=2, maxAge=12, tailStart=Math.floor(candles.length*.7);
  let highSwing=null,lowSwing=null,setup=null,pending=null,position=null,last=null;
  let cumR=0,peakR=0,dd=0;
  function priorATR(i){let sum=0;for(let j=i-14;j<i;j++){const p=candles[j-1].close,c=candles[j];sum+=Math.max(c.high-c.low,Math.abs(c.high-p),Math.abs(c.low-p))}return sum/14}
@@ -387,6 +399,7 @@ function renderGeneeCards(){
  for(const tf of algoFrames){
   const el=$("geneeSignal"+tf),meta=$("geneeMeta"+tf),card=$("geneeCard"+tf);card.setAttribute("aria-pressed",String(tf===focus));
   const entry=geneeBook.get(meterKey(asset,tf));
+  if(entry?.error){el.textContent="UNAVAILABLE";el.className="muted";meta.textContent=entry.error;continue}
   if(!entry){el.textContent="NOT LOADED";el.className="muted";meta.textContent="Fetch candles to calculate signal.";continue}
   if(entry.candles.length<60){el.textContent="NOT ENOUGH DATA";el.className="muted";meta.textContent=entry.source+" · 60 candles required.";continue}
   const signal=entry.calc.latest,fresh=geneeFresh(entry,tf),label=entry.source.startsWith("DEMO")?"DEMO":entry.source.startsWith("API")?(longFrame(tf)?"PRIOR PERIOD":fresh?"Provider candle":"STALE / CLOSED"):entry.source.startsWith("HISTORICAL")?"REFRESH FAILED":"HISTORICAL CSV";
@@ -398,24 +411,33 @@ function renderGeneeCards(){
 }
 function renderStrategy(){
  const raw=$("strategyCost").value,cost=Number(raw);if(!numeric(raw)||cost<0||cost>10){$("strategyError").textContent="Cost per fill must be 0–10%."; $("strategyError").className="small error";return}
- const c=activeCandles,r=calculateGenee(c,cost),tf=$("strategyTf").value,asset=$("strategyAsset").value;
+ const mode=$("strategyMode").value,c=activeCandles,r=calculateGenee(c,cost,mode),baseline=calculateGenee(c,cost,mode==="filtered"?"baseline":"filtered"),tf=$("strategyTf").value,asset=$("strategyAsset").value;
+ $("strategyRule").textContent=mode==="filtered"?"Trend/slope, RSI, recent liquidity sweep, FVG, 5-bar breakout and volatility/cost filter. BUY / SELL or WAIT. Next-open simulation, 1.5 ATR stop, 2R target before costs.":"EMA 20/50, RSI 55/45 and 10-bar breakout. BUY / SELL or WAIT. Next-open simulation, 1.5 ATR stop, 2R target before costs. No extra filters.";
  const entry={candles:c,source:activeSource,calc:r};geneeBook.set(meterKey(asset,tf),entry);renderGeneeCards();
- $("strategySource").textContent=activeSource;$("strategyTitle").textContent=asset==="XAUUSD"?"Gold / USD":"Bitcoin / USD";$("strategyMeta").textContent=tf+" · "+c.length+" completed candles · "+(longFrame(tf)?"period date "+c.at(-1).time.slice(0,10):"last open "+c.at(-1).time.slice(0,16).replace("T"," ")+" UTC")+" · "+activeSource;
+ $("strategySource").textContent=activeSource;$("strategyTitle").textContent=asset==="XAUUSD"?"Gold / USD":"BTCUSD perpetual research";$("strategyMeta").textContent=tf+" · "+c.length+" completed candles · "+(longFrame(tf)?"period date "+c.at(-1).time.slice(0,10):"last open "+c.at(-1).time.slice(0,16).replace("T"," ")+" UTC")+" · "+activeSource;
  const valid=c.length>=60,signal=valid?r.latest:"NOT ENOUGH DATA",fresh=geneeFresh(entry,tf);
  $("emaClose").textContent=c.at(-1).close.toFixed(2);$("emaValue").textContent=r.rsi.at(-1).toFixed(1);$("emaSignal").textContent=(fresh||!valid?"":activeSource.startsWith("DEMO")?"DEMO ":"HIST. ")+signal;$("emaSignal").className=signal==="BUY"?"up":signal==="SELL"?"down":"muted";
  $("strategyState").textContent=!valid?"Need at least 60 candles":r.pending?r.pending.side+" signal · hypothetical next open":r.position?"Simulated "+r.position.side+" open":"No open simulated trade";
- $("geneePlan").textContent=r.position?"Simulated entry "+r.position.entry.toFixed(2)+" · SL "+r.position.stop.toFixed(2)+" · TP "+r.position.target.toFixed(2):r.pending?"Planned stop distance "+(1.5*r.pending.atr).toFixed(2)+" · target distance "+(6*r.pending.atr).toFixed(2)+"; actual entry depends on next open.":"No active simulated plan.";
+ $("geneePlan").textContent=r.position?"Simulated entry "+r.position.entry.toFixed(2)+" · SL "+r.position.stop.toFixed(2)+" · TP "+r.position.target.toFixed(2):r.pending?"Planned stop distance "+(1.5*r.pending.atr).toFixed(2)+" · target distance "+(3*r.pending.atr).toFixed(2)+"; actual entry depends on next open.":"No active simulated plan.";
  $("tradeCount").textContent=r.trades.length;$("tradeWin").textContent=r.trades.length?(100*r.trades.filter(t=>t.net>0).length/r.trades.length).toFixed(1)+"%":"—";setNum("tradeReturn",r.trades.reduce((n,t)=>n+t.net,0),"%");
+ const sum=(rows,key)=>rows.reduce((n,t)=>n+t[key],0);
+ setNum("tradeGross",sum(r.trades,"gross"),"%");$("tradeFees").textContent=sum(r.trades,"fees").toFixed(2)+"%";
+ setNum("tradeBaseline",sum(baseline.trades,"net"),"%");
+ const tailStart=c[Math.floor(c.length*.7)].time,tail=r.trades.filter(t=>t.entryTime>=tailStart),tailNet=sum(tail,"net");
+ $("tradeTail").textContent=tail.length?tailNet.toFixed(2)+"% ("+tail.length+" trades)":"No closed trades";
+ $("tradeTail").className=tail.length?(tailNet>0?"up":tailNet<0?"down":"muted"):"muted";
+ $("strategyEvidence").textContent=r.trades.length<30?"Small sample: fewer than 30 completed trades. No reliable profitability conclusion.":"Fixed-rule historical result only; compare later-period trades and forward paper test.";
  const tbody=$("strategyTrades");tbody.replaceChildren();
  for(const t of r.trades.slice(-10).reverse()){const tr=document.createElement("tr");[t.side,t.entryTime.slice(0,16).replace("T"," "),t.entry.toFixed(2),t.exitTime.slice(0,16).replace("T"," "),t.exit.toFixed(2),t.reason,signed(t.net)+"%"].forEach((v,i)=>{const td=document.createElement("td");td.textContent=v;if(i===0)td.className=t.side==="BUY"?"up":"down";if(i===6)td.className=t.net>=0?"up":"down";tr.append(td)});tbody.append(tr)}
  if(!r.trades.length){let tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=7;td.textContent="No completed simulated trades in this sample.";td.className="empty-row";tr.append(td);tbody.append(tr)}
  drawGenee(c,r);renderSMC();updateActiveMeter();
 }
 function loadStrategyDemo(){activeCandles=makeCandles($("strategyAsset").value,$("strategyTf").value);activeSource="DEMO · synthetic candles";$("strategyCsv").value="";$("strategyError").textContent="";renderStrategy()}
-function selectStrategyInstrument(){const cached=geneeBook.get(meterKey($("strategyAsset").value,$("strategyTf").value));if(cached&&!cached.source.startsWith("DEMO")){activeCandles=cached.candles;activeSource=cached.source;$("strategyCsv").value="";$("strategyError").textContent="";renderStrategy();feedStatus("candleFeedStatus","Previously loaded candles shown. Fetch again to refresh.")}else loadStrategyDemo()}
-$("strategyAsset").onchange=selectStrategyInstrument;$("strategyTf").onchange=selectStrategyInstrument;$("demoStrategy").onclick=loadStrategyDemo;$("strategyCost").onchange=renderStrategy;
+function selectStrategyInstrument(){const cached=geneeBook.get(meterKey($("strategyAsset").value,$("strategyTf").value));if(cached?.candles&&!cached.source.startsWith("DEMO")){activeCandles=cached.candles;activeSource=cached.source;$("strategyCsv").value="";$("strategyError").textContent="";renderStrategy();feedStatus("candleFeedStatus","Previously loaded candles shown. Fetch again to refresh.")}else loadStrategyDemo()}
+$("strategyAsset").onchange=selectStrategyInstrument;$("strategyTf").onchange=selectStrategyInstrument;$("demoStrategy").onclick=loadStrategyDemo;$("strategyMode").onchange=$("strategyCost").onchange=()=>{const cost=Number($("strategyCost").value);if(numeric($("strategyCost").value)&&cost>=0&&cost<=10)for(const entry of geneeBook.values())if(entry.candles)entry.calc=calculateGenee(entry.candles,cost,$("strategyMode").value);renderStrategy()};
+$("strategyCsvFile").onchange=async e=>{const f=e.target.files?.[0];if(f){if(f.size>5000000){$("strategyError").textContent="CSV too large (5 MB limit).";return}$("strategyCsv").value=await f.text();}};
 $("runStrategy").onclick=()=>{try{
- const rows=csvRows($("strategyCsv").value,"time,open,high,low,close");if(rows.length<60)throw Error("At least 60 completed candles are required.");const step=stepMinutes[$("strategyTf").value]*60000;let prior=null;const data=rows.map((r,i)=>{if(r.length!==5||!r.slice(1).every(numeric)||!/^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d{1,3})?)?Z$/.test(r[0]))throw Error("Invalid row "+(i+2));const t=Date.parse(r[0]);if(!Number.isFinite(t)||(prior!==null&&(t<=prior||t!==nextBar(prior,$("strategyTf").value))))throw Error("Candles must be consecutive UTC timestamps at the selected interval; row "+(i+2));prior=t;const [open,high,low,close]=r.slice(1).map(Number);if(Math.min(open,high,low,close)<=0||high<Math.max(open,close)||low>Math.min(open,close))throw Error("Invalid OHLC values on row "+(i+2));return {time:new Date(t).toISOString(),open,high,low,close}});
+ const rows=csvRows($("strategyCsv").value,"time,open,high,low,close");if(rows.length<60)throw Error("At least 60 completed candles are required.");const step=stepMinutes[$("strategyTf").value]*60000;let prior=null;const data=rows.map((r,i)=>{if(r.length!==5||!r.slice(1).every(numeric)||!/^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d{1,3})?)?Z$/.test(r[0]))throw Error("Invalid row "+(i+2));const t=Date.parse(r[0]);if(!Number.isFinite(t)||nextBar(t,$("strategyTf").value)>Date.now()||(prior!==null&&(t<=prior||t!==nextBar(prior,$("strategyTf").value))))throw Error("Candles must be consecutive UTC timestamps at the selected interval; row "+(i+2));prior=t;const [open,high,low,close]=r.slice(1).map(Number);if(Math.min(open,high,low,close)<=0||high<Math.max(open,close)||low>Math.min(open,close))throw Error("Invalid OHLC values on row "+(i+2));return {time:new Date(t).toISOString(),open,high,low,close}});
  activeCandles=data;activeSource="USER CSV · not verified";$("strategyError").textContent="Backtest calculated from supplied candles.";$("strategyError").className="small success";renderStrategy()
  }catch(e){$("strategyError").textContent=e.message;$("strategyError").className="small error"}};
 // Scanner uses loaded data only; no additional provider requests.
@@ -618,17 +640,18 @@ async function fetchCandles(all=false){
    feedStatus("candleFeedStatus","Requesting "+asset+" · "+interval+" completed candles…");
    try{
     const d=await callMarket({kind:"candles",asset,interval});if(epoch!==marketEpoch)return;
+    if(asset==="BTCUSD"&&!String(d.source).startsWith("Delta India BTCUSD"))throw Error("Update Supabase market-data to V10; spot data is not used for this futures simulation.");
     if(d.asset!==asset||d.interval!==interval||!Array.isArray(d.candles)||d.candles.length<60)throw Error("At least 60 valid candles required.");
     const step=stepMinutes[interval]*60000;
     let last=0;for(const r of d.candles){const t=Date.parse(r.time);if(!Number.isFinite(t)||nextBar(t,interval)>Date.now()||last&&(t<=last||(!longFrame(interval)&&asset==="BTCUSD"&&(t-last)%step!==0))||![r.open,r.high,r.low,r.close].every(x=>typeof x==="number"&&Number.isFinite(x)&&x>0)||r.high<Math.max(r.open,r.close)||r.low>Math.min(r.open,r.close))throw Error("Invalid provider candles.");last=t}
     const gaps=d.candles.slice(1).filter((r,i)=>Date.parse(r.time)!==nextBar(Date.parse(d.candles[i].time),interval)).length;
-    const source="API · "+String(d.source||"Provider")+(gaps?" · "+gaps+" observed gaps":"");const entry={candles:d.candles,source,calc:calculateGenee(d.candles)};
+    const source="API · "+String(d.source||"Provider")+(gaps?" · "+gaps+" observed gaps":"");const entry={candles:d.candles,source,calc:calculateGenee(d.candles,Math.max(0,Math.min(10,Number($("strategyCost").value)||0)),$("strategyMode").value)};
     geneeBook.set(meterKey(asset,interval),entry);geneeFetchedAt.set(meterKey(asset,interval),Date.now());storeMeter(asset,interval,d.candles,source);success++;
     if(interval===selectedTf){activeCandles=d.candles;activeSource=source;renderStrategy()}else{renderGeneeCards();renderMeter()}
    }catch(e){
     if(epoch!==marketEpoch)return;errors.push(interval+": "+e.message);
     const key=meterKey(asset,interval),prior=geneeBook.get(key);
-    if(prior?.source.startsWith("API")){prior.source="HISTORICAL · refresh failed";if(interval===selectedTf){activeSource=prior.source;renderStrategy()}else renderGeneeCards()}
+    if(prior?.source?.startsWith("API")){prior.source="HISTORICAL · refresh failed";if(interval===selectedTf){activeSource=prior.source;renderStrategy()}else renderGeneeCards()}else if(interval!==selectedTf){geneeBook.set(key,{error:e.message});renderGeneeCards()}
    }
   }
   if(epoch!==marketEpoch)return;

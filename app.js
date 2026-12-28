@@ -324,13 +324,13 @@ function GeneeLab() {
   return h("section", {"className":"section","id":"strategy"},
     h("div", {"className":"heading"},
       h("div", null,
-        h("span", {"className":"kicker"}, "Systematic research"),
+        h("span", {"className":"kicker"}, "Systematic research · V10"),
         h("h2", null, "Quant Algorithm")
       ),
       h("div", {"className":"market-controls"},
-        h("select", {"className":"input-dark","id":"strategyAsset","aria-label":"Strategy asset"},
+        h("select", {"className":"input-dark","id":"strategyAsset","aria-label":"Strategy asset",defaultValue:"BTCUSD"},
           h("option", {"value":"XAUUSD"}, "Gold · XAU/USD"),
-          h("option", {"value":"BTCUSD"}, "Bitcoin · BTC/USD")
+          h("option", {"value":"BTCUSD"}, "Bitcoin · Delta India BTCUSD perpetual")
         ),
         h("select", {"className":"input-dark","id":"strategyTf","aria-label":"Candle interval",defaultValue:"5m"},
           ...algoFrames.map(tf=>h("option",{key:tf,value:tf},tf==="1M"?"1 month":tf))
@@ -341,7 +341,7 @@ function GeneeLab() {
       )
     ),
     h("div", {"className":"row","style":{"flexWrap":"wrap","marginBottom":"12px"}},
-      h("p", {"className":"small muted","id":"candleFeedStatus","role":"status","style":{"margin":0.0}}, "Provider connection requires owner sign-in and API setup. Daily, weekly and monthly signals use prior provider periods. Fetch all takes about 2 minutes."),
+      h("p", {"className":"small muted","id":"candleFeedStatus","role":"status","style":{"margin":0.0}}, "Provider connection requires owner sign-in and API setup. BTC uses Delta India perpetual history after V10 backend update. 45m, 8h and monthly aggregate smaller candles. Fetch all takes about 2 minutes."),
       h("label", {"className":"field-inline"},
         h("input", {"type":"checkbox","id":"autoCandles"}),
         " Auto-refresh selected timeframe (5 min check)"
@@ -381,12 +381,14 @@ function GeneeLab() {
       h("div", {"className":"panel"},
         h("h3", null, "Signal & simulation"),
         h("div", {"className":"strategy-status","id":"strategyState"}, "—"),
-        h("p", {"className":"small muted"}, "BUY: EMA 20 above EMA 50, RSI 14 ≥ 55 and close breaks the prior 10-bar high. SELL: reverse rules, RSI ≤ 45 and close below prior 10-bar low. Otherwise WAIT. A fresh breakout condition triggers once; otherwise WAIT. Confirmed candle only; simulated next-open entry. 1.5 ATR stop and 4R target."),
+        h("label",{className:"field-inline"},"Research rule ",h("select",{id:"strategyMode",className:"input-dark",defaultValue:"filtered"},h("option",{value:"filtered"},"SMC-inspired filter"),h("option",{value:"baseline"},"Breakout baseline"))),
+        h("p", {id:"strategyRule","className":"small muted"}, "BUY / SELL: trend and slope, RSI range, recent liquidity sweep, three-candle FVG, 5-bar structure breakout and volatility/cost filter. Otherwise WAIT. Confirmed candle only; hypothetical next-open entry, 1.5 ATR stop and 2R target (1:2 before costs)."),
         h("p",{className:"small muted",id:"geneePlan"},"No simulated setup."),
         h("label", {"className":"field-inline"},
-          "Cost per fill (%) ",
-          h("input", {"type":"number","id":"strategyCost","className":"input-dark","min":"0","max":"10","step":".01","defaultValue":"0.10"})
+           "Fee + slippage per fill (%) ",
+          h("input", {"type":"number","id":"strategyCost","className":"input-dark","min":"0","max":"10","step":".001","defaultValue":"0.079"})
         ),
+        h("p",{className:"small muted"},"Default: 0.059% assumed taker fee including GST + 0.020% assumed slippage per fill. Adjust to actual execution costs; not a risk percentage."),
         h("div", {"className":"metrics"},
           h("div", {"className":"metric"},
             h("span", null, "Closed trades"),
@@ -401,7 +403,11 @@ function GeneeLab() {
             h("strong", {"id":"tradeReturn"}, "—")
           )
         ),
-        h("p", {"className":"meta-line"}, "Equal notional per trade; returns are summed, not compounded. Stops account for opening gaps; if both target and stop occur in one candle, stop takes precedence. Costs are illustrative; excludes funding, liquidation and tax. Open trade excluded. No real orders or profitability guarantee.")
+        h("div",{className:"metrics",style:{marginTop:"12px"}},...[
+          ["Gross returns","tradeGross"],["Total modeled costs","tradeFees"],["Other rule net (2R)","tradeBaseline"],["Later 30% net","tradeTail"]
+        ].map(([label,id])=>h("div",{className:"metric",key:id},h("span",null,label),h("strong",{id},"—")))),
+        h("p",{id:"strategyEvidence",className:"small muted",role:"status"}),
+        h("p", {"className":"meta-line"}, "Equal notional per trade; returns are summed, not compounded. Stops account for opening gaps; if both target and stop occur in one candle, stop takes precedence. Includes modeled fees/GST and slippage; excludes funding, liquidation and profit taxes. Later 30% trades use the same fixed rules, not a proven independent validation. Open trade excluded. No real orders or profitability guarantee.")
       )
     ),
     h("div", {"className":"panel","style":{"marginTop":"14px"}},
@@ -427,6 +433,7 @@ function GeneeLab() {
       h("details", null,
         h("summary", null, "Load historical OHLC candles (CSV)"),
         h("p", {"className":"small muted"}, "Use completed, consecutive candles in UTC, oldest to newest, aligned with the chosen interval. Minimum 60 rows. Header: time,open,high,low,close. Example time: 2026-01-01T00:00:00Z. Use data from your authorized provider."),
+        h("input",{id:"strategyCsvFile",type:"file",accept:".csv,text/csv","aria-label":"Upload OHLC CSV"}),
         h("textarea", {"id":"strategyCsv","aria-label":"Historical OHLC CSV","placeholder":"time,open,high,low,close"}),
         h("div", {"className":"market-controls"},
           h("button", {"className":"btn","id":"runStrategy"}, "Run backtest"),
@@ -447,7 +454,7 @@ function SmcLab() {
         h("h2", null, "Quant SMC Strategy Lab")
       ),
       h("div", {"className":"market-controls"},
-        h("span", {"className":"tag"}, "1:4 planned R:R"),
+        h("span", {"className":"tag"}, "1:2 planned R:R"),
         h("span", {"className":"sample-tag","id":"smcSource"}, "DEMO · synthetic candles")
       )
     ),
@@ -516,7 +523,7 @@ function SmcLab() {
         h("div", {"className":"smc-step"},
           h("b", null, "4"),
           h("div", null,
-            h("strong", null, "Fixed 1:4 exit plan"),
+            h("strong", null, "Fixed 1:2 exit plan"),
             h("p", null, "Stop beyond sweep extreme, with 0.10× prior ATR buffer. Target is four initial risk distances from entry.")
           )
         )
