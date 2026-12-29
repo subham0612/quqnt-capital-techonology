@@ -1,905 +1,116 @@
-/* Quant Capital Technology — React frontend, no build step.
- * Components own the page layout and navigation. The separate calculation
- * controller initializes the existing chart, auth and analytics widgets once.
- */
-(() => {
-  "use strict";
-  if (!window.React || !window.ReactDOM) {
-    document.getElementById("root").textContent = "React could not load. Please check your internet connection and reload.";
-    return;
-  }
-  const h = React.createElement;
-const popularTools=[
-  ["pulse","Pullers / Draggers","Compare market movers and weighted index contributions."],
-  ["quantMeter","Quant Meter","Momentum ratings and bullish / bearish breadth."],
-  ["scanner","Quant Scanner","Find movers in your loaded market data."],
-  ["portfolio","Quant Portfolio","Track holdings and unrealized profit or loss."]
-];
-function PopularToolsMenu({closeMenu}) {
-  return h("details",{id:"popularToolsMenu",className:"popular-tools-menu",onKeyDown:e=>{if(e.key==="Escape"){e.currentTarget.open=false;e.currentTarget.querySelector("summary").focus();}}},
-    h("style",null,`.popular-tools-menu{position:relative}.popular-tools-menu>summary{list-style:none;cursor:pointer;color:#9ec4ff;font-weight:700;white-space:nowrap;padding:8px 0}.popular-tools-menu>summary::-webkit-details-marker{display:none}.popular-tools-menu>summary:after{content:" ▾"}.popular-tools-menu[open]>summary:after{content:" ▴"}.popular-tools-popover{position:absolute;top:calc(100% + 12px);left:0;width:min(460px,85vw);display:grid;grid-template-columns:1fr 1fr;gap:8px;background:#0e1b30;border:1px solid #3b5378;border-radius:12px;padding:10px;box-shadow:0 18px 45px #0008}.popular-tools-popover a{display:block;padding:13px;border-radius:8px;background:#15243b;min-width:0}.popular-tools-popover a:hover{background:#233b60}.popular-tools-popover strong{display:block;color:#e7f0ff;margin-bottom:5px}.popular-tools-popover small{display:block;color:#acbdd6;font-size:12px;line-height:1.4}@media(max-width:1150px){.popular-tools-popover{position:static;width:100%;margin-top:6px;box-shadow:none}}@media(max-width:420px){.popular-tools-popover{grid-template-columns:1fr}}`),
-    h("summary",null,"Popular Tools"),
-    h("div",{className:"popular-tools-popover"},...popularTools.map(([id,label,desc])=>h("a",{key:id,href:"#"+id,onClick:e=>{e.currentTarget.closest("details").open=false;closeMenu();}},h("strong",null,label),h("small",null,desc))))
-  );
-}
-function Navigation() {
-  const [open, setOpen] = React.useState(false);
-  const [signedIn, setSignedIn] = React.useState(false);
-  React.useEffect(() => {
-    const update = event => setSignedIn(Boolean(event.detail));
-    window.addEventListener("qct:session", update);
-    return () => window.removeEventListener("qct:session", update);
-  }, []);
-  const navLinks = [["markets","Markets"],["india-markets","NSE / BSE"],["terminal","Terminal"],["strategy","Quant Algorithm"],["quant-algo","Pro · Quant Algo"],["smc","SMC Lab"],["academy","Academy"]];
-  return h("header", null,
-    h("nav", null,
-      h("a", {"className":"brand","href":"#home"},
-        h("span", {"className":"mark","aria-hidden":"true"},
-          h("span", {"className":"bars"},
-            h("i", null),
-            h("i", null),
-            h("i", null)
-          )
-        ),
-        h("span", null,
-          "QUANT CAPITAL",
-          h("small", null, "TECHNOLOGY")
-        )
-      ),
-      h("button", {className:"menu",id:"menuBtn",type:"button","aria-label":"Toggle navigation","aria-expanded":open,onClick:()=>setOpen(x=>!x)}, "☰"),
-      h("div",{className:open?"links open":"links",id:"links"},
-        h(PopularToolsMenu,{closeMenu:()=>setOpen(false)}),
-        ...navLinks.map(([id,label])=>h("a",{key:id,href:"#"+id,onClick:()=>setOpen(false)},label)),
-        h("button",{className:"btn ghost",id:"accountBtn",type:"button",onClick:()=>setOpen(false)},signedIn?"My account":"Sign in")
-      )
-    )
-  );
-}
+'use strict';
+const $=id=>document.getElementById(id);
+const catalog=[
+ {name:'Bitcoin',symbol:'BTCUSD',group:'Crypto',base:48000},{name:'Gold',symbol:'XAUUSD',group:'Commodity',base:2600},
+ {name:'Nifty 50',symbol:'NSE:NIFTY',group:'NSE',base:24000},{name:'Sensex',symbol:'BSE:SENSEX',group:'BSE',base:79000},
+ {name:'Bank Nifty',symbol:'NSE:BANKNIFTY',group:'NSE',base:51500},{name:'Reliance',symbol:'NSE:RELIANCE',group:'NSE',base:1300},
+ {name:'HDFC Bank',symbol:'NSE:HDFCBANK',group:'NSE',base:1700},{name:'Infosys',symbol:'NSE:INFY',group:'NSE',base:1800},
+ {name:'TCS',symbol:'NSE:TCS',group:'NSE',base:3900},{name:'SBI',symbol:'NSE:SBIN',group:'NSE',base:790},
+ {name:'Ethereum',symbol:'ETHUSD',group:'Crypto',base:3300},{name:'EUR/USD',symbol:'EURUSD',group:'Forex',base:1.09}];
+const frames=['1m','5m','15m','30m','1h','4h','1d'],minutes={'1m':1,'5m':5,'15m':15,'30m':30,'1h':60,'4h':240,'1d':1440};
+const apiUrl='https://ivwvhhgueujegslswmuj.supabase.co',publishable='sb_publishable_thv5j3yu7O7KK-zFLhPitw_jVAPuW-J';
+let selected=catalog[0],tf='15m', candles=[],source='Demo',book=new Map(),tool='movers',client=null,session=null,epoch=0,requestBusy=false;
+const money=(x,n=2)=>Number.isFinite(x)?x.toLocaleString('en-IN',{minimumFractionDigits:n,maximumFractionDigits:n}):'—';
+const pct=x=>(x>=0?'+':'')+money(x)+'%';const color=x=>x>=0?'up':'down';const key=()=>selected.symbol+'|'+tf;
+const el=(tag,cls,text)=>{const x=document.createElement(tag);if(cls)x.className=cls;if(text!==undefined)x.textContent=text;return x};
+function clear(x){x.replaceChildren()}
+function button(text,fn,cls=''){const b=el('button',cls,text);b.type='button';b.onclick=fn;return b}
+function demo(a,f){let seed=[...a.symbol+f].reduce((v,c)=>(v*31+c.charCodeAt(0))>>>0,93),rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};let p=a.base;const out=[],step=minutes[f]*60000,start=Date.UTC(2025,0,6);for(let i=0;i<250;i++){const o=p,drift=Math.sin(i/24+seed%7)*.0009+(i>200?.00035:0);p=Math.max(a.base*.5,o*(1+drift+(rand()-.48)*.005));const high=Math.max(o,p)*(1+rand()*.0025),low=Math.min(o,p)*(1-rand()*.0025);out.push({time:new Date(start+i*step).toISOString(),open:o,close:p,high,low,volume:Math.round(100+rand()*8000)});}return out}
+function ema(cs,len){let n=cs[0]?.close||0,a=2/(len+1);return cs.map(c=>(n=c.close*a+n*(1-a)))}
+function model(cs){const e20=ema(cs,20),e50=ema(cs,50),rsi=[],atr=[],signals=[];let g=0,l=0,tr=0;for(let i=0;i<cs.length;i++){let c=cs[i],p=cs[i-1]||c,d=c.close-p.close;g=(g*13+Math.max(d,0))/14;l=(l*13+Math.max(-d,0))/14;tr=(tr*13+Math.max(c.high-c.low,Math.abs(c.high-p.close),Math.abs(c.low-p.close)))/14;rsi.push(l===0?(g===0?50:100):100-100/(1+g/l));atr.push(tr);const last=cs.slice(Math.max(0,i-10),i);const hi=Math.max(...last.map(x=>x.high)),lo=Math.min(...last.map(x=>x.low));signals.push(i<50?'WAIT':e20[i]>e50[i]&&rsi[i]>=55&&c.close>hi?'BUY':e20[i]<e50[i]&&rsi[i]<=45&&c.close<lo?'SELL':'WAIT')}
+return {e20,e50,rsi,atr,signals}}
+function smcSignals(cs,m){return cs.map((c,i)=>{if(i<52)return 'WAIT';const sweep=cs[i-1],prior=cs.slice(i-11,i-1),lo=Math.min(...prior.map(v=>v.low)),hi=Math.max(...prior.map(v=>v.high));return sweep.low<lo&&sweep.close>lo&&c.close>sweep.high&&m.e20[i]>m.e50[i]?'BUY':sweep.high>hi&&sweep.close<hi&&c.close<sweep.low&&m.e20[i]<m.e50[i]?'SELL':'WAIT'})}
+function backtest(cs,rr,fee,mode='trend'){let m=model(cs),pos=null,closed=[];if(mode==='smc')m.signals=smcSignals(cs,m);for(let i=1;i<cs.length;i++){const c=cs[i],signal=m.signals[i-1];if(!pos&&signal!=='WAIT'&&signal!==m.signals[i-2]){let risk=m.atr[i-1]*1.5,dir=signal==='BUY'?1:-1;if(risk>0)pos={entry:c.open,stop:c.open-dir*risk,target:c.open+dir*risk*rr,dir,time:c.time}}
+if(pos){const {dir,stop,target,entry}=pos,hitStop=dir===1?c.low<=stop:c.high>=stop,hitTarget=dir===1?c.high>=target:c.low<=target;if(hitStop||hitTarget){let exit=hitStop?(dir===1?Math.min(stop,c.open):Math.max(stop,c.open)):target;let ret=(exit-entry)/entry*dir*100-fee*(1+exit/entry);closed.push({...pos,exit,ret,reason:hitStop?'Stop':'Target'});pos=null}}}return {closed,win:closed.length?closed.filter(t=>t.ret>0).length/closed.length*100:null,net:closed.reduce((s,t)=>s+t.ret,0),open:pos}}
+function paintChart(mouse=null){const c=$('chart'),r=c.getBoundingClientRect();if(!r.width||!candles.length)return;const dpr=Math.min(devicePixelRatio||1,2),w=r.width,h=r.height;c.width=w*dpr;c.height=h*dpr;const ctx=c.getContext('2d');ctx.scale(dpr,dpr);const data=candles.slice(-75),m=model(candles),e20=m.e20.slice(-75),e50=m.e50.slice(-75),padL=12,padR=76,padT=16,padB=32,plotW=w-padL-padR,plotH=h-padT-padB;let min=Math.min(...data.map(x=>x.low),...e20,...e50),max=Math.max(...data.map(x=>x.high),...e20,...e50);const extra=(max-min||max*.01)*.08;min-=extra;max+=extra;const y=v=>padT+(max-v)/(max-min)*plotH,step=plotW/data.length,x=i=>padL+(i+.5)*step,body=Math.max(1,step*.68);ctx.font='11px Segoe UI, sans-serif';ctx.fillStyle='#8499b1';ctx.strokeStyle='#263647';ctx.lineWidth=1;for(let i=0;i<=5;i++){const a=max-(max-min)*i/5,yy=y(a);ctx.beginPath();ctx.moveTo(padL,yy);ctx.lineTo(w-padR,yy);ctx.stroke();ctx.fillText(money(a,selected.base<10?4:2),w-padR+7,yy+4)}
+for(let i=0;i<data.length;i+=15){const xx=x(i);ctx.strokeStyle='#1e2c3d';ctx.beginPath();ctx.moveTo(xx,padT);ctx.lineTo(xx,h-padB);ctx.stroke();ctx.fillStyle='#8396ae';ctx.fillText(new Date(data[i].time).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',hour12:false,timeZone:'Asia/Kolkata'}),Math.max(4,xx-14),h-10)}
+data.forEach((k,i)=>{const co=k.close>=k.open?'#40d6a4':'#ff767f';ctx.strokeStyle=co;ctx.fillStyle=co;ctx.beginPath();ctx.moveTo(x(i),y(k.high));ctx.lineTo(x(i),y(k.low));ctx.stroke();ctx.fillRect(x(i)-body/2,Math.min(y(k.open),y(k.close)),body,Math.max(1,Math.abs(y(k.open)-y(k.close))))});
+[e20,e50].forEach((arr,j)=>{ctx.strokeStyle=j?'#63b9ff':'#f2c16b';ctx.lineWidth=1.5;ctx.beginPath();arr.forEach((v,i)=>i?ctx.lineTo(x(i),y(v)):ctx.moveTo(x(i),y(v)));ctx.stroke()});
+const mode=$('strategyMode').value,signals=(mode==='smc'?smcSignals(candles,m):m.signals).slice(-75);
+signals.forEach((signal,i)=>{if(signal==='WAIT'||signal===signals[i-1])return;const k=data[i],xx=x(i),yy=signal==='BUY'?y(k.low)+12:y(k.high)-12;ctx.fillStyle=signal==='BUY'?'#40d6a4':'#ff767f';ctx.beginPath();ctx.moveTo(xx,yy+(signal==='BUY'?-4:4));ctx.lineTo(xx-4,yy+(signal==='BUY'?4:-4));ctx.lineTo(xx+4,yy+(signal==='BUY'?4:-4));ctx.closePath();ctx.fill()});
+const last=data.at(-1),lastY=y(last.close);ctx.setLineDash([4,4]);ctx.strokeStyle='#6da68e';ctx.beginPath();ctx.moveTo(padL,lastY);ctx.lineTo(w-padR,lastY);ctx.stroke();ctx.setLineDash([]);if(mouse!==null&&mouse>=padL&&mouse<=w-padR){const i=Math.max(0,Math.min(data.length-1,Math.floor((mouse-padL)/step))),k=data[i];ctx.strokeStyle='#8da5bf';ctx.setLineDash([3,4]);ctx.beginPath();ctx.moveTo(x(i),padT);ctx.lineTo(x(i),h-padB);ctx.stroke();ctx.setLineDash([]);const tip=$('chartTip');tip.hidden=false;tip.textContent='O '+money(k.open)+'  H '+money(k.high)+'  L '+money(k.low)+'  C '+money(k.close)}}
+function select(a,f=tf){selected=a;tf=f;epoch++;const saved=book.get(key());candles=saved?.candles||demo(a,f);source=saved?.source||'Demo';$('asset').value=a.symbol;$('sourceLabel').textContent=source==='Demo'?'DEMO DATA':source==='CSV'?'IMPORTED CSV':'PROVIDER DATA';$('feedStatus').textContent=source==='Demo'?'Demo candles are illustrative, not actual market prices.':source==='CSV'?'Imported local dataset; source and freshness are not verified.':'Provider candles: '+(saved?.provider||'authorized API')+'. Verify timestamp and market status.';$('chartMeta').textContent=a.name+' · '+f+' · '+candles.length+' candles · '+(source==='Demo'?'Synthetic sample':new Date(candles.at(-1).time).toLocaleString('en-IN'));$('quote').textContent=money(candles.at(-1).close,a.base<10?4:2);const ch=(candles.at(-1).close/candles.at(-2).close-1)*100;$('movement').textContent=pct(ch);$('movement').className=color(ch);$('frames').querySelectorAll('button').forEach(b=>b.classList.toggle('active',b.textContent===f));renderWatch();renderAlgo();paintChart();if(tool==='meter')renderTool()}
+function demoChange(a){const c=demo(a,'1d');return (c.at(-1).close/c.at(-2).close-1)*100}
+function renderTicker(){clear($('ticker'));catalog.slice(0,5).forEach(a=>{let c=demo(a,'1d'),ch=demoChange(a),d=el('button','tick');d.style.cssText='background:transparent;border:0;border-right:1px solid #26384e;text-align:left';d.append(el('span','',a.name),el('b','',money(c.at(-1).close,a.base<10?4:2)),el('small',color(ch),pct(ch)+' · Demo'));d.onclick=()=>{select(a);location.hash='terminal'};$('ticker').append(d)})}
+function renderWatch(){clear($('watchlist'));const q=$('search').value.toLowerCase();catalog.filter(a=>(a.name+' '+a.symbol).toLowerCase().includes(q)).forEach(a=>{const c=demo(a,'1d'),ch=demoChange(a),b=el('button','watchrow'+(a===selected?' selected':''));b.append(el('b','',a.name),el('b','',money(c.at(-1).close,a.base<10?4:2)),el('small','',a.symbol),el('small',color(ch),pct(ch)));b.onclick=()=>select(a);$('watchlist').append(b)})}
+function holdings(){try{return JSON.parse(localStorage.getItem('qct-holdings')||'[]')}catch{return []}}
+function saveHoldings(h){try{localStorage.setItem('qct-holdings',JSON.stringify(h))}catch{}renderTool()}
+function table(headers,rows){let w=el('div','tablewrap'),t=el('table'),head=el('thead'),hr=el('tr');headers.forEach(s=>hr.append(el('th','',s)));head.append(hr);t.append(head);let bd=el('tbody');rows.forEach(r=>{let tr=el('tr');r.forEach(v=>{let td=el('td');if(v instanceof Node)td.append(v);else td.textContent=v;tr.append(td)});bd.append(tr)});t.append(bd);w.append(t);return w}
+function renderTool(){const root=$('toolContent');clear(root);document.querySelectorAll('[data-tool]').forEach(b=>b.classList.toggle('active',b.dataset.tool===tool));if(tool==='movers'){root.append(el('h3','','Indian watchlist momentum'),el('p','hint','Synthetic sample percentage changes; not actual index-point contribution or real NSE/BSE data.'));const indian=catalog.filter(a=>a.group==='NSE'||a.group==='BSE').map(a=>({a,ch:demoChange(a)})),cols=el('div','columns');[[true,'Advancers / Pullers'],[false,'Decliners / Draggers']].forEach(([up,label])=>{let box=el('div');box.append(el('h3',up?'up':'down',label));const arr=indian.filter(x=>up?x.ch>=0:x.ch<0).sort((a,b)=>up?b.ch-a.ch:a.ch-b.ch);if(!arr.length)box.append(el('p','hint','No matching demo symbols.'));arr.forEach(o=>{let row=el('div','mover'),bar=el('div','bar'),fill=el('i',up?'green':'red');fill.style.width=Math.min(100,Math.abs(o.ch)*130+6)+'%';bar.append(fill);row.append(el('span','',o.a.name),bar,el('b',up?'up':'down',pct(o.ch)));box.append(row)});cols.append(box)});root.append(cols)}
+else if(tool==='meter'){const m=model(candles),last=candles.at(-1),e20=m.e20.at(-1),e50=m.e50.at(-1),rsi=m.rsi.at(-1),score=Math.round(Math.max(0,Math.min(100,(last.close>e20?25:0)+(e20>e50?25:0)+rsi/2)));root.append(el('h3','',selected.name+' · '+tf+' trend meter'),el('p','hint',source+' · Composite technical score, not probability.'));let meter=el('div','meter');meter.append(el('b',score>=55?'up':score<=45?'down':'',score+' / 100 · '+(score>=55?'Bullish':score<=45?'Bearish':'Neutral')));let track=el('div','meter-track'),needle=el('div','needle');needle.style.left=score+'%';track.append(needle);meter.append(track);let labels=el('div','meter-labels');labels.append(el('span','','Bearish'),el('span','','Neutral'),el('span','','Bullish'));meter.append(labels,el('p','hint','Based on price relative to EMA 20, EMA 20 vs EMA 50, and RSI 14.'));root.append(meter)}
+else if(tool==='scanner'){root.append(el('h3','','Momentum Scanner'),el('p','hint','Screen demo watchlist or datasets loaded into your terminal. Source is shown for every row.'));const controls=el('div','settings'), market=el('select'), direction=el('select'), results=el('div');market.setAttribute('aria-label','Scanner market');direction.setAttribute('aria-label','Scanner signal');['All','NSE','BSE','Crypto','Commodity','Forex'].forEach(g=>market.append(el('option','',g)));['All','BUY','SELL','WAIT'].forEach(g=>direction.append(el('option','',g)));controls.append(market,direction);root.append(controls,results);function screen(){const rows=catalog.filter(a=>market.value==='All'||a.group===market.value).flatMap(a=>{const saved=book.get(a.symbol+'|'+tf),cs=saved?.candles||demo(a,tf),m=model(cs),sig=m.signals.at(-1),change=(cs.at(-1).close/cs.at(-2).close-1)*100;if(direction.value!=='All'&&direction.value!==sig)return [];return [[a.name,a.group,saved?.source||'Demo',pct(change),money(m.rsi.at(-1),1),sig,button('Open chart',()=>{select(a);location.hash='terminal'})]]});clear(results);if(rows.length)results.append(table(['Symbol','Market','Source','Candle change','RSI','Rule signal',''],rows));else results.append(el('p','hint','No symbols match the selected filters.'))}market.onchange=screen;direction.onchange=screen;screen()}
+else{root.append(el('h3','','Portfolio Watch'),el('p','hint','Manual holdings stored on this browser. Values are based on entered prices, not live prices.'));const f=el('form','portfolioform'),sel=el('select');catalog.forEach(a=>{let o=el('option','',a.name);o.value=a.symbol;sel.append(o)});const qty=el('input'),cost=el('input'),mark=el('input');[[qty,'Quantity'],[cost,'Entry price'],[mark,'Current price']].forEach(([x,p])=>{x.type='number';x.step='any';x.min='0.000001';x.required=true;x.placeholder=p;x.setAttribute('aria-label',p)});const add=el('button','primary','Add holding');add.type='submit';f.append(sel,qty,cost,mark,add);f.onsubmit=e=>{e.preventDefault();const h=holdings();h.push({symbol:sel.value,qty:Number(qty.value),cost:Number(cost.value),mark:Number(mark.value)});saveHoldings(h)};root.append(f);const h=holdings();if(!h.length)root.append(el('p','empty','No holdings added.'));else root.append(table(['Symbol','Quantity','Entry','Current','P&L',''],h.map((o,i)=>[o.symbol,money(o.qty,4),money(o.cost),money(o.mark),money((o.mark-o.cost)*o.qty),button('Remove',()=>saveHoldings(h.filter((_,j)=>j!==i)),'link')])))}}
+let reactRoot=null;
+function renderAlgo(){const rr=Number($('rr').value),fee=Math.max(0,Math.min(5,Number($('fee').value)||0)),mode=$('strategyMode').value,b=backtest(candles,rr,fee,mode);$('btTitle').textContent='Backtest · '+source+' data';$('ruleNote').textContent=(mode==='smc'?'SMC-inspired sweep and next-candle structure confirmation; EMA trend filter. ':'EMA trend, RSI and breakout. ')+'Hypothetical next-open fills, 1.5 ATR stop. Stop wins on ambiguous candles. No guarantee of gain.';$('algoSymbol').textContent=selected.name+' · '+source;clear($('signalBoard'));frames.forEach(f=>{const item=f===tf?{candles,source}:book.get(selected.symbol+'|'+f),cs=item?.candles||(source==='Demo'?demo(selected,f):null);const mod=cs?model(cs):null;const sig=mod?(mode==='smc'?smcSignals(cs,mod):mod.signals).at(-1):'NO DATA';let card=el('div','signal');card.append(el('span','',f+' · '+(item?.source||(cs?'Demo':'Missing'))),el('b',sig==='BUY'?'up':sig==='SELL'?'down':'',sig));$('signalBoard').append(card)});const stats=[['Closed trades',String(b.closed.length),''],['Net win rate',b.win===null?'—':money(b.win,1)+'%',''],['Sum net returns',b.closed.length?pct(b.net):'—',color(b.net)]];
+if(window.React&&window.ReactDOM){if(!reactRoot)reactRoot=ReactDOM.createRoot($('stats'));reactRoot.render(React.createElement(React.Fragment,null,...stats.map(([l,v,c])=>React.createElement('div',{className:'metric',key:l},React.createElement('span',null,l),React.createElement('b',{className:c},v)))))}else{clear($('stats'));stats.forEach(([l,v,c])=>{let x=el('div','metric');x.append(el('span','',l),el('b',c,v));$('stats').append(x)})}
+clear($('tradeList'));if(b.closed.length)$('tradeList').append(table(['Side','Exit','Net'],b.closed.slice(-4).reverse().map(t=>[t.dir===1?'Long':'Short',t.reason,pct(t.ret)])));else $('tradeList').append(el('p','hint','No closed simulated trades in this sample.'))}
+function validate(rows){if(rows.length<60)throw Error('At least 60 candles are required.');let prev=0;for(const c of rows){const t=Date.parse(c.time);if(!Number.isFinite(t)||t<=prev||![c.open,c.high,c.low,c.close].every(n=>Number.isFinite(n)&&n>0)||c.high<Math.max(c.open,c.close)||c.low>Math.min(c.open,c.close))throw Error('Invalid, unordered or duplicate OHLC candles.');prev=t}return rows}
+$('csv').onchange=async e=>{try{const file=e.target.files[0];if(!file)return;if(file.size>5e6)throw Error('Use a CSV under 5 MB.');const lines=(await file.text()).trim().split(/\r?\n/),h=lines.shift().toLowerCase().replace(/^\uFEFF/,'').split(',').map(x=>x.trim());const idx=n=>h.indexOf(n),time=idx('time')>=0?idx('time'):idx('datetime');if([time,idx('open'),idx('high'),idx('low'),idx('close')].some(i=>i<0))throw Error('CSV headers must be time,open,high,low,close.');const rows=lines.filter(x=>x.trim()).map(line=>{const r=line.split(',');return {time:new Date(r[time].trim()).toISOString(),open:Number(r[idx('open')]),high:Number(r[idx('high')]),low:Number(r[idx('low')]),close:Number(r[idx('close')])}}).sort((a,b)=>Date.parse(a.time)-Date.parse(b.time));validate(rows);book.set(key(),{candles:rows,source:'CSV'});select(selected,tf)}catch(err){$('feedStatus').textContent=err.message}finally{e.target.value=''}};
+function sync(s){session=s;$('accountBtn').textContent=s?'My account · signed in':'My account';$('authForm').hidden=!!s;$('accountActions').hidden=!s;$('accountState').textContent=s?'Signed in as '+s.user.email:'Sign in with your existing Quant Capital Supabase account to request approved market data.'}
+function initAuth(){if(!window.supabase)return;try{client=supabase.createClient(apiUrl,publishable);client.auth.onAuthStateChange((_,s)=>sync(s));client.auth.getSession().then(({data})=>sync(data.session))}catch{}}
+$('accountBtn').onclick=()=>$('account').showModal();$('policyBtn').onclick=()=>$('policy').showModal();$('authForm').onsubmit=async e=>{e.preventDefault();if(!client){$('accountMessage').textContent='Authentication library unavailable.';return}try{const {error}=await client.auth.signInWithPassword({email:$('email').value,password:$('password').value});if(error)throw error;$('password').value='';$('accountMessage').textContent='Signed in.'}catch(err){$('accountMessage').textContent=err.message}};
+$('signUp').onclick=async()=>{if(!client){$('accountMessage').textContent='Authentication library unavailable.';return}if(!$('authForm').reportValidity())return;try{const {error}=await client.auth.signUp({email:$('email').value,password:$('password').value,options:{emailRedirectTo:location.origin+location.pathname}});if(error)throw error;$('password').value='';$('accountMessage').textContent='Check your email for a confirmation if required.'}catch(err){$('accountMessage').textContent=err.message}};
+$('signOut').onclick=async()=>{if(client){await client.auth.signOut();book.clear();select(selected,tf)}};$('pref').onchange=e=>{try{localStorage.setItem('qct-pref',e.target.value)}catch{}select(selected,e.target.value)};
+$('fetchBtn').onclick=async()=>{if(requestBusy)return;if(!client||!session){$('feedStatus').textContent='Sign in with an approved account to request provider data.';$('account').showModal();return}const isIndia=['NSE','BSE'].includes(selected.group),isGlobal=['BTCUSD','XAUUSD'].includes(selected.symbol);if(!isIndia&&!isGlobal){$('feedStatus').textContent='This instrument requires another authorized data feed.';return}const req=++epoch,a=selected,frame=tf,k=key();requestBusy=true;$('fetchBtn').disabled=true;$('feedStatus').textContent='Requesting provider candles…';try{const {data:{session:s}}=await client.auth.getSession();if(!s)throw Error('Sign in again.');const endpoint=isIndia?'india-data':'market-data',body=isIndia?{symbol:a.symbol,interval:frame}:{kind:'candles',asset:a.symbol,interval:frame};const r=await fetch(apiUrl+'/functions/v1/'+endpoint,{method:'POST',headers:{'Content-Type':'application/json',apikey:publishable,Authorization:'Bearer '+s.access_token},body:JSON.stringify(body),signal:AbortSignal.timeout(30000)}),data=await r.json();if(!r.ok||data.error)throw Error(data.error||'Provider returned HTTP '+r.status);const rows=validate(data.candles||[]);if(data.interval&&data.interval!==frame)throw Error('Unexpected interval returned.');book.set(k,{candles:rows,source:'Provider',provider:data.source||'Authorized provider'});if(req===epoch)select(a,frame)}catch(err){if(req===epoch)$('feedStatus').textContent='Provider unavailable: '+err.message+' · existing chart retained.'}finally{requestBusy=false;$('fetchBtn').disabled=false}};
+$('requestAccess').onclick=()=>{const name=$('tvName').value.trim();const msg='Hello Quant Capital Technology, I would like information about Quant Algo planned monthly access.'+(name?' My TradingView username is '+name+'.':'');window.open('https://wa.me/919835544249?text='+encodeURIComponent(msg),'_blank','noopener')};
+$('menuBtn').onclick=()=>$('nav').classList.toggle('open');$('nav').querySelectorAll('a').forEach(a=>a.addEventListener('click',()=>$('nav').classList.remove('open')));
+catalog.forEach(a=>{const o=el('option','',a.name+' · '+a.symbol);o.value=a.symbol;$('asset').append(o)});$('asset').onchange=()=>select(catalog.find(a=>a.symbol===$('asset').value));frames.forEach(f=>$('frames').append(button(f,()=>select(selected,f))));$('search').oninput=renderWatch;document.querySelectorAll('[data-tool]').forEach(b=>b.onclick=()=>{tool=b.dataset.tool;renderTool()});$('strategyMode').onchange=()=>{$('rr').value=$('strategyMode').value==='smc'?'4':'2';renderAlgo();paintChart()};$('rr').onchange=renderAlgo;$('fee').onchange=renderAlgo;$('chart').onmousemove=e=>paintChart(e.offsetX);$('chart').onmouseleave=()=>{$('chartTip').hidden=true;paintChart()};new ResizeObserver(()=>paintChart()).observe($('chart'));renderTicker();select(selected,tf);renderTool();initAuth();
 
-function MarketTicker() {
-  return h("div", {"className":"ticker"},
-    h("iframe", {"className":"widget-frame","id":"ticker","title":"TradingView market ticker","height":"86","sandbox":"allow-scripts allow-popups allow-popups-to-escape-sandbox"})
-  );
-}
+document.querySelectorAll('[data-launch]').forEach(a=>a.addEventListener('click',()=>{tool=a.dataset.launch;renderTool()}));
+const navTools=document.querySelector('.nav-tools');
+navTools.querySelectorAll('a').forEach(a=>a.addEventListener('click',()=>{navTools.open=false}));
+document.addEventListener('click',e=>{if(!navTools.contains(e.target))navTools.open=false});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')navTools.open=false});
 
-function Hero() {
-  return h("section",{className:"hero genie-hero",id:"home"},
-    h("style",null,`
-    .genie-hero{background:#081221;isolation:isolate;overflow:hidden}
-    .genie-hero:before{content:"";position:absolute;inset:-25%;z-index:-2;background:radial-gradient(ellipse at 72% 45%,#1c4383 0%,transparent 37%),radial-gradient(ellipse at 34% 70%,#104550 0%,transparent 40%);animation:genieGlow 12s ease-in-out infinite alternate}
-    .genie-hero:after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(#5698d108 1px,transparent 1px),linear-gradient(90deg,#5698d108 1px,transparent 1px);background-size:52px 52px;mask-image:linear-gradient(90deg,transparent,#000)}
-    .genie-hero .hero-inner{padding-top:64px;padding-bottom:64px;min-height:520px;grid-template-columns:1fr .85fr;gap:32px}
-    .genie-copy h1{font-size:clamp(3.3rem,7vw,7rem);letter-spacing:-.075em;margin:18px 0 10px;line-height:.97}
-    .genie-copy h1 em{display:block;background:linear-gradient(110deg,#f4f8ff 0%,#87c6ff 46%,#51ecd4 100%);background-clip:text;-webkit-background-clip:text;color:transparent}
-    .genie-cycle{height:1.5em;position:relative;overflow:hidden;font-size:clamp(1.45rem,3.25vw,2.7rem);font-weight:780;color:#85daf7;letter-spacing:-.035em;margin:20px 0}
-    .genie-cycle span:not(.visually-hidden){position:absolute;left:0;top:0;opacity:0;white-space:nowrap;animation:genieWords 9s linear infinite}
-    .genie-cycle span:nth-of-type(2){animation-delay:3s}.genie-cycle span:nth-of-type(3){animation-delay:6s}
-    .genie-stage{position:relative;min-height:410px;display:grid;place-items:center;isolation:isolate;overflow:hidden;border-radius:32px;background:radial-gradient(ellipse at center,#17426888,transparent 68%)}
-    .genie-orbit{position:absolute;width:82%;aspect-ratio:1;border:1px dashed #6ccfff3d;border-radius:50%;animation:genieSpin 25s linear infinite}
-    .genie-orbit:before,.genie-orbit:after{content:"";position:absolute;background:#82e8ff;width:8px;height:8px;box-shadow:0 0 16px #82e8ff;border-radius:50%;top:11%;left:18%}.genie-orbit:after{left:auto;right:7%;top:71%;background:#57e5bb}
-    .genie-orbit.inner{width:65%;border:1px solid #5fb3ff26;animation-direction:reverse}
-    .genie-robot{position:relative;width:210px;height:275px;animation:genieFloat 4.5s ease-in-out infinite;filter:drop-shadow(0 18px 40px #50bfff46);z-index:2}
-    .genie-antenna{position:absolute;left:101px;top:0;width:8px;height:29px;background:linear-gradient(#93e8ff,#496f9a);border-radius:7px}
-    .genie-antenna:before{content:"";position:absolute;width:17px;height:17px;top:-5px;left:-4px;border-radius:50%;background:#98ffee;box-shadow:0 0 18px #60fce8}
-    .genie-head{position:absolute;top:24px;left:18px;width:174px;height:121px;border-radius:52px 52px 42px 42px;background:linear-gradient(155deg,#dff3ff,#6f9bc0 42%,#223d67 95%);border:1px solid #b0d6ff;box-shadow:inset 0 5px 8px #eef9ff75}
-    .genie-ear{position:absolute;top:60px;width:22px;height:48px;background:linear-gradient(#739bca,#2d476a);border:1px solid #9ac3e1;border-radius:15px}.genie-ear.l{left:5px}.genie-ear.r{right:5px}
-    .genie-visor{position:absolute;inset:29px 14px 22px;border-radius:26px;background:linear-gradient(145deg,#131f39,#050e1e);border:2px solid #9be4ff;box-shadow:inset 0 0 15px #206d9b,0 0 18px #2ca8ec66;display:flex;align-items:center;justify-content:space-evenly}
-    .genie-eye{height:16px;width:28px;border-radius:14px;background:#70f8ed;box-shadow:0 0 15px #65f7e6;animation:genieBlink 6s infinite}
-    .genie-torso{position:absolute;top:142px;left:41px;width:128px;height:105px;border-radius:29px 29px 48px 48px;background:linear-gradient(140deg,#b9d8ed,#4d79a6 60%,#253b61);border:1px solid #93c6f2;display:grid;place-items:center;z-index:2}
-    .genie-chest{display:flex;align-items:end;justify-content:center;gap:6px;height:54px;width:76px;background:#10223c;border:1px solid #8bd5ff;border-radius:13px;padding:10px;box-shadow:0 0 14px #6dc8ff50}
-    .genie-chest i{width:10px;background:#66eadb;border-radius:3px;height:35%;animation:genieBars 1.6s ease-in-out infinite alternate}.genie-chest i:nth-child(2){height:70%;animation-delay:-.8s}.genie-chest i:nth-child(3){height:95%;animation-delay:-.4s}
-    .genie-arm{position:absolute;top:153px;width:27px;height:75px;border:1px solid #8caed0;border-radius:18px;background:linear-gradient(90deg,#2d527e,#b0d6ef);z-index:1}.genie-arm.l{left:17px;transform:rotate(26deg)}.genie-arm.r{right:17px;transform:rotate(-26deg)}
-    .genie-beam{position:absolute;left:50%;top:240px;transform:translateX(-50%);width:98px;height:90px;background:linear-gradient(#72eaff80,transparent);clip-path:polygon(30% 0,70% 0,100% 100%,0 100%);filter:blur(5px)}
-    .genie-base{position:absolute;bottom:36px;width:58%;height:48px;border-radius:50%;background:radial-gradient(ellipse,#4de9e639 0%,#1761a826 50%,transparent 70%);border:2px solid #5be8eb65;box-shadow:0 0 35px #46d7f43b;animation:geniePulse 3s ease-in-out infinite}
-    .genie-float-card{position:absolute;z-index:3;background:#0b2034e8;border:1px solid #3a6f93;padding:9px 13px;border-radius:12px;color:#b6d9f2;font-size:12px;box-shadow:0 8px 22px #0005;animation:genieFloat 5s ease-in-out infinite}.genie-float-card strong{display:block;color:#e3f4ff;font-size:15px}.genie-float-card.one{top:19%;left:3%}.genie-float-card.two{right:3%;bottom:24%;animation-delay:-2s}.genie-float-card.three{bottom:6%;left:12%;animation-delay:-1s}
-    @keyframes genieGlow{to{transform:translate(5%,-4%) scale(1.12)}}@keyframes genieWords{0%,100%{opacity:0;transform:translateY(80%)}4%,29%{opacity:1;transform:translateY(0)}33%{opacity:0;transform:translateY(-75%)}}@keyframes genieFloat{0%,100%{translate:0 0}50%{translate:0 -13px}}@keyframes genieSpin{to{rotate:360deg}}@keyframes genieBlink{0%,45%,49%,100%{scale:1 1}47%{scale:1 .1}}@keyframes genieBars{to{height:25%}}@keyframes geniePulse{50%{box-shadow:0 0 55px #41d9ff77;scale:1.08}}
-    @media(max-width:850px){.genie-hero .hero-inner{grid-template-columns:1fr;padding-top:42px;padding-bottom:25px}.genie-stage{min-height:350px}.genie-copy h1{font-size:clamp(3.4rem,12vw,6rem)}.genie-float-card{font-size:11px}.genie-float-card strong{font-size:13px}.genie-stage .genie-orbit{max-width:400px}}
-    @media(prefers-reduced-motion:reduce){.genie-hero *, .genie-hero:before{animation:none!important}.genie-cycle span:first-of-type{opacity:1;transform:none}}
-    `),
-    h("div",{className:"hero-inner"},
-      h("div",{className:"genie-copy"},
-        h("span",{className:"kicker"},"Quant Capital Technology"),
-        h("h1",null,"Quant ",h("em",null,"Genie")),
-        h("div",{className:"genie-cycle","aria-label":"Track trends, check momentum, find setups"},...["Track market trends.","Check momentum.","Find potential setups."].map(x=>h("span",{key:x,"aria-hidden":"true"},x))),
-        h("p",{className:"lead"},"Explore Gold and Bitcoin with rule-based, multi-timeframe analysis. Quant Algorithm turns completed market candles into BUY, SELL or WAIT research signals."),
-        h("div",{className:"actions"},h("a",{className:"btn",href:"#strategy"},"Open Quant Algorithm"),h("a",{className:"btn ghost",href:"#terminal"},"Explore markets"),h("button",{className:"btn ghost",id:"joinBtn"},"Create account")),
-        h("p",{className:"market-note"},"Research and education only. Signals are not predictions or guaranteed returns.")),
-      h("div",{className:"genie-stage","aria-hidden":"true"},
-        h("div",{className:"genie-orbit"}),h("div",{className:"genie-orbit inner"}),h("div",{className:"genie-base"}),
-        h("div",{className:"genie-robot"},
-          h("div",{className:"genie-antenna"}),h("div",{className:"genie-ear l"}),h("div",{className:"genie-ear r"}),
-          h("div",{className:"genie-head"},h("div",{className:"genie-visor"},h("i",{className:"genie-eye"}),h("i",{className:"genie-eye"}))),
-          h("div",{className:"genie-arm l"}),h("div",{className:"genie-arm r"}),
-          h("div",{className:"genie-torso"},h("div",{className:"genie-chest"},h("i"),h("i"),h("i"))),h("div",{className:"genie-beam"})),
-        h("div",{className:"genie-float-card one"},"Market coverage",h("strong",null,"Gold · Bitcoin")),
-        h("div",{className:"genie-float-card two"},"Timeframes",h("strong",null,"1m → 1 month")),
-        h("div",{className:"genie-float-card three"},"Signal types",h("strong",null,"BUY / SELL / WAIT"))
-      )
-    )
-  );
+// Interactive market overview. The heatmap intentionally uses equal-size tiles:
+// no invented constituent weighting or impact on index points.
+function showHeatmap(){
+ const group=$('heatGroup').value,items=catalog.filter(a=>group==='All'||(group==='India'&&['NSE','BSE'].includes(a.group))||(group==='Global'&&!['NSE','BSE'].includes(a.group))||a.group===group);
+ clear($('heatmap'));let up=0,down=0,flat=0;
+ const values=items.map(a=>({a,change:demoChange(a)})),peak=Math.max(.01,...values.map(x=>Math.abs(x.change)));
+ values.forEach(({a,change})=>{
+   const state=Math.abs(change)<.005?'flat':change>0?'positive':'negative';if(state==='positive')up++;else if(state==='negative')down++;else flat++;
+   const c=demo(a,'1d'),tile=button('',()=>{select(a);location.hash='terminal'},'heat-tile '+state);
+   tile.style.setProperty('--strength',String(.14+.34*Math.abs(change)/peak));
+   tile.append(el('small','',a.group),el('strong','',a.name),el('b','',pct(change)),el('span','',money(c.at(-1).close,a.base<10?4:2)));
+   tile.setAttribute('aria-label',a.name+' demo daily change '+pct(change)+'; open chart');$('heatmap').append(tile);
+ });
+ const n=items.length,arc1=100*up/n,arc2=100*(up+down)/n;
+ $('breadthRing').style.background='conic-gradient(#39ce9b 0 '+arc1+'%,#f16c82 '+arc1+'% '+arc2+'%,#52667b '+arc2+'% 100%)';
+ $('breadthTotal').textContent=n;$('advancers').textContent=up;$('decliners').textContent=down;$('unchanged').textContent=flat;
 }
-
-function MarketCoverage() {
-  return h("section", {"className":"section","id":"markets"},
-    h("div", {"className":"heading"},
-      h("div", null,
-        h("span", {"className":"kicker"}, "Market coverage"),
-        h("h2", null, "Explore the world’s markets")
-      )
-    ),
-    h("div", {"className":"market-grid","id":"marketCards"})
-  );
+$('heatGroup').onchange=showHeatmap;showHeatmap();
+let importedOi=null,importFileName='';
+const chainMap={'NSE:NIFTY':{base:24000,step:50},'NSE:BANKNIFTY':{base:51500,step:100},'BSE:SENSEX':{base:79000,step:100}};
+function sampleOi(symbol,scenario){
+ const {base,step}=chainMap[symbol],t=scenario==='calls'?1.6:scenario==='puts'?.7:1;
+ return Array.from({length:11},(_,i)=>{const d=i-5;return {strike:base+d*step,call_oi:Math.round((32000+39000*Math.exp(-((d-2)**2)/7)+(i*1913)%9000)*t),put_oi:Math.round((28000+39000*Math.exp(-((d+2)**2)/7)+(i*2203)%7000)/t),call_change_oi:(i-4)*1730,put_change_oi:(6-i)*1330,call_ltp:Math.max(10,145-d*step*.6),put_ltp:Math.max(10,145+d*step*.6)}})
 }
-
-function IndianMarkets() {
-  const nse = [["NIFTY 50","NSE:NIFTY"],["BANK NIFTY","NSE:BANKNIFTY"],["Reliance","NSE:RELIANCE"],["Infosys","NSE:INFY"],["TCS","NSE:TCS"],["HDFC Bank","NSE:HDFCBANK"],["SBI","NSE:SBIN"]];
-  const bse = [["SENSEX","BSE:SENSEX"],["BANKEX","BSE:BANK"],["Reliance","BSE:RELIANCE"],["Infosys","BSE:INFY"],["TCS","BSE:TCS"],["HDFC Bank","BSE:HDFCBANK"],["SBI","BSE:SBIN"]];
-  return h("section",{className:"section",id:"india-markets"},
-    h("style",null,`.india-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.india-links{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}.india-links button{font-size:13px}#privateIndia[hidden],#chart[hidden],#externalChart[hidden]{display:none!important}.private-chart{display:block;width:100%;height:auto;min-height:220px;background:#101a2b;border-radius:10px}.private-quote{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0}.private-quote>div{background:#142238;padding:12px;border-radius:8px}.private-quote strong{display:block;font-size:20px;overflow-wrap:anywhere}.tab:disabled{opacity:.35;cursor:not-allowed}@media(max-width:700px){.india-grid{grid-template-columns:1fr}.private-quote{grid-template-columns:1fr}}`),
-    h("div",{className:"heading"},h("h2",null,"Indian markets · NSE & BSE"),h("span",{className:"tag"},"Private workspace")),
-    h("div",{className:"india-grid"},...[["NSE",nse],["BSE",bse]].map(([name,items])=>h("div",{key:name,className:"panel"},h("h3",null,name),h("div",{className:"india-links"},...items.map(([label,symbol])=>h("button",{key:symbol,type:"button",className:"btn ghost","data-india-symbol":symbol},label)))))),
-    h("p",{className:"market-note"},"Choose an instrument, sign in with the approved owner account, and load your private Upstox data. No external chart redirect.")
-  );
+function parseOi(text){
+ const lines=text.trim().replace(/^\uFEFF/,'').split(/\r?\n/),h=lines.shift().toLowerCase().split(',').map(x=>x.trim());
+ const required=['strike','call_oi','put_oi'],optional=['call_change_oi','put_change_oi','call_ltp','put_ltp'];
+ if(required.some(x=>!h.includes(x)))throw Error('Required headers: strike, call_oi, put_oi.');
+ const data=lines.filter(x=>x.trim()).map(line=>{const cells=line.split(',');const r={};for(const k of [...required,...optional]){let idx=h.indexOf(k);if(idx<0||!cells[idx]?.trim()){if(required.includes(k))throw Error('Missing required value: '+k);r[k]=null;continue}const v=Number(cells[idx]);if(!Number.isFinite(v)||(k==='strike'?v<=0:!k.includes('change')&&v<0))throw Error('Invalid numeric value: '+k);r[k]=v;}return r});
+ if(!data.length||data.length>200)throw Error('Import 1 to 200 unique strike rows.');if(new Set(data.map(x=>x.strike)).size!==data.length)throw Error('Duplicate strike values.');return data.sort((a,b)=>a.strike-b.strike)
 }
-function MarketTerminal() {
-  return h("section", {"className":"section","id":"terminal"},
-    h("div", {"className":"heading"},
-      h("div", null,
-        h("span", {"className":"kicker"}, "Research workspace"),
-        h("h2", null, "Quant Terminal")
-      ),
-      h("span", {"className":"tag",id:"terminalProvider"}, "Private feed")
-    ),
-    h("div", {"className":"terminal-grid"},
-      h("section", {"className":"panel"},
-        h("div", {"className":"chart-head row"},
-          h("div", null,
-            h("h3", {"id":"chartName"}, "SENSEX"),
-            h("div", {"className":"small muted","id":"chartCode"}, "BSE:SENSEX")
-          ),
-          h("a", {"className":"link small","id":"externalChart","target":"_blank","rel":"noopener noreferrer"}, "Open chart on TradingView")
-        ),
-        h("div", {"className":"tabs","id":"intervals"},
-          h("button", {"className":"tab","data-int":"1"}, "1m"),
-          h("button", {"className":"tab","data-int":"5"}, "5m"),
-          h("button", {"className":"tab","data-int":"15"}, "15m"),
-          h("button", {"className":"tab","data-int":"30"}, "30m"),
-          h("button", {"className":"tab","data-int":"60"}, "1h"),
-          h("button", {"className":"tab active","data-int":"D"}, "1D"),
-          h("button", {"className":"tab","data-int":"W"}, "1W")
-        ),
-        h("p",{id:"chartFeedNote",className:"small muted",role:"status"}),
-        h("div",{id:"privateIndia",hidden:true},
-          h("div",{className:"row"},h("button",{id:"loadIndia",className:"btn",type:"button"},"Load / refresh data"),h("label",{className:"small muted"},h("input",{id:"autoIndia",type:"checkbox"})," Auto refresh 60 seconds")),
-          h("p",{id:"indiaStatus",className:"small muted",role:"status"},"Sign in to load market data."),
-          h("div",{className:"private-quote"},
-            ...[["Last price","indiaLtp"],["Day change","indiaChange"],["EMA 5 (completed)","indiaEma"]].map(([label,id])=>h("div",{key:id},h("small",{className:"muted"},label),h("strong",{id},"—")))),
-          h("svg",{id:"indiaSvg",className:"private-chart",viewBox:"0 0 800 390",role:"img","aria-label":"Indian market candlestick chart"}),
-          h("p",{className:"small muted",id:"indiaAsOf"},"No data loaded."),
-          h("p",{className:"market-note"},"Green/red completed candles · gold EMA 5 · quotes refreshed on request or every 60 seconds. Not tick streaming. Research only.")
-        ),
-        h("iframe", {"className":"widget-frame chart-frame","title":"Interactive TradingView candlestick chart","id":"chart","sandbox":"allow-scripts allow-popups allow-popups-to-escape-sandbox"}),
-        h("p", {"className":"market-note",id:"globalChartNote"}, "Global widget data is provided by TradingView. Availability and delays vary.")
-      ),
-      h("aside", {"className":"panel"},
-        h("div", {"className":"row"},
-          h("h3", null, "Watchlist"),
-          h("button", {"className":"tab","id":"favoritesBtn"}, "All assets")
-        ),
-        h("input", {"className":"search","id":"query","placeholder":"Search symbols","aria-label":"Search assets"}),
-        h("div", {"className":"watchlist","id":"watchlist"}),
-        h("p", {"className":"small muted"}, "Star symbols to keep favorites in this browser.")
-      )
-    )
-  );
+function renderOi(){
+ const rows=importedOi||sampleOi($('optionSymbol').value,$('optionScenario').value);
+ $('optionSource').textContent=importedOi?'IMPORTED CSV':'DEMO DATA';$('optionScenario').disabled=!!importedOi;
+ $('optionNote').textContent=importedOi?'Imported snapshot: '+importFileName+' · verify underlying, expiry, source and timestamp.':'Synthetic chain with hypothetical strikes; no actual expiry or exchange prices.';
+ const calls=rows.reduce((s,r)=>s+r.call_oi,0),puts=rows.reduce((s,r)=>s+r.put_oi,0),pcr=calls?puts/calls:NaN,maxCall=rows.reduce((a,b)=>a.call_oi>=b.call_oi?a:b),maxPut=rows.reduce((a,b)=>a.put_oi>=b.put_oi?a:b);
+ clear($('optionMetrics'));[['Put / call OI',money(pcr,2)],['Total call OI',money(calls,0)],['Total put OI',money(puts,0)],['Peak call OI strike',money(maxCall.strike,0)],['Peak put OI strike',money(maxPut.strike,0)]].forEach(([label,value])=>{const card=el('div','metric');card.append(el('span','',label),el('b','',value));$('optionMetrics').append(card)});
+ const peak=Math.max(1,...rows.flatMap(r=>[r.call_oi,r.put_oi]));
+ clear($('oiGraph'));const legend=el('div','oiLegend');legend.append(el('span','down','Call OI'),el('span','','Strike'),el('span','up','Put OI'));$('oiGraph').append(legend);
+ let shown=rows.length>15?rows.slice().sort((a,b)=>b.call_oi+b.put_oi-a.call_oi-a.put_oi).slice(0,15).sort((a,b)=>a.strike-b.strike):rows;
+ shown.forEach(r=>{const row=el('div','oi-row'),left=el('div','oi-side call'),right=el('div','oi-side put'),bar1=el('span',''),bar2=el('span','');bar1.style.width=100*r.call_oi/peak+'%';bar2.style.width=100*r.put_oi/peak+'%';left.append(bar1);right.append(bar2);left.title='Call OI: '+money(r.call_oi,0);right.title='Put OI: '+money(r.put_oi,0);row.append(left,el('b','strike',money(r.strike,0)),right);$('oiGraph').append(row)});
+ const fmt=(v,n=0)=>v===null?'—':money(v,n);
+ const t=table(['Call OI','Call Δ OI','Call LTP','Strike','Put LTP','Put Δ OI','Put OI'],rows.map(r=>[fmt(r.call_oi),fmt(r.call_change_oi),fmt(r.call_ltp,2),fmt(r.strike),fmt(r.put_ltp,2),fmt(r.put_change_oi),fmt(r.put_oi)]));
+ t.classList.add('oi-table');$('optionTable').replaceChildren(t)
 }
-
-function MarketPulse() {
-  return h("section", {"className":"section","id":"pulse"},
-    h("div", {"className":"heading"},
-      h("div", null,
-        h("span", {"className":"kicker"}, "Index intelligence"),
-        h("h2", null, "Quant Market Pulse")
-      ),
-      h("div", {"className":"market-controls"},
-        h("select", {"className":"input-dark","id":"pulseIndex","aria-label":"Index"},
-          h("option", null, "NIFTY 50"),
-          h("option", null, "BANK NIFTY")
-        ),
-        h("span", {"id":"pulseSource","className":"sample-tag"}, "DEMO · fictional data"),
-        h("button", {"className":"btn ghost","id":"fetchIndex"}, "Fetch market data")
-      )
-    ),
-    h("p", {"className":"small muted","id":"indexFeedStatus","role":"status"}, "Provider connection requires owner sign-in and configured index weights."),
-    h("div",{className:"panel",id:"privateMovers",style:{marginBottom:"18px",borderColor:"#365886"}},
-      h("div",{className:"heading"},h("div",null,h("h3",null,"NSE / BSE · Private movers"),h("p",{className:"small muted"},"Five selected stocks per exchange · daily % change, not index point impact.")),
-        h("div",{className:"market-controls"},h("select",{id:"privateExchange",className:"input-dark","aria-label":"Exchange"},h("option",null,"NSE"),h("option",null,"BSE")),h("button",{id:"privateFetch",className:"btn",type:"button"},"Refresh quotes"))),
-      h("p",{id:"privateStatus",className:"small muted",role:"status"},"Owner sign-in and Upstox setup required."),
-      h("div",{className:"metrics"},h("div",{className:"metric"},h("span",null,"Breadth score"),h("strong",{id:"privateScore"},"—")),h("div",{className:"metric"},h("span",null,"Sentiment"),h("strong",{id:"privateSentiment"},"—")),h("div",{className:"metric"},h("span",null,"Advancing / declining"),h("strong",{id:"privateCounts"},"—"))),
-      h("div",{className:"analytics-grid",style:{marginTop:"15px"}},...["Gainers","Losers"].map((label,i)=>h("div",{className:"panel",key:label},h("h3",{className:i?"down":"up"},label),h("div",{className:"table-scroll"},h("table",{className:"data-table"},h("thead",null,h("tr",null,...["Stock","Last ₹","Change %"].map(x=>h("th",{key:x},x)))),h("tbody",{id:i?"privateLosers":"privateGainers"})))))),
-      h("p",{className:"small muted"},"Snapshot only, not tick-by-tick. Breadth is calculated only if all five quotes are available. No public redistribution."),
-      h("div",{className:"actions"},h("a",{href:"#scanner",className:"btn ghost"},"Open scanner"),h("a",{href:"#portfolio",className:"btn ghost"},"Open portfolio"))),
-    h("h3",null,"Weighted index contribution"),
-    h("div", {"className":"panel"},
-      h("div", {"className":"breadth-grid"},
-        h("div", null,
-          h("h3", null, "Market breadth meter"),
-          h("div", {"className":"meter-score","id":"pulseScore"}, "—"),
-          h("strong", {"id":"pulseLabel"}, "—"),
-          h("div", {"className":"meta-line","id":"pulseMeta"})
-        ),
-        h("div", null,
-          h("div", {"className":"meter-line","id":"breadthBar","role":"img","aria-label":"Market breadth"},
-            h("i", {"id":"bullBar","style":{"background":"#36c79d"}}),
-            h("i", {"id":"flatBar","style":{"background":"#8090a6"}}),
-            h("i", {"id":"bearBar","style":{"background":"#ea6b82"}})
-          ),
-          h("div", {"className":"meter-legend"},
-            h("span", {"className":"up","id":"upCount"}),
-            h("span", {"className":"muted","id":"flatCount"}),
-            h("span", {"className":"down","id":"downCount"})
-          ),
-          h("p", {"className":"small muted"}, "Breadth score = (advancing + half of unchanged) / supplied stocks × 100. Above 55: bullish; below 45: bearish; otherwise neutral. Descriptive, not predictive.")
-        )
-      ),
-      h("div", {"className":"metrics"},
-        h("div", {"className":"metric"},
-          h("span", null, "Estimated pull"),
-          h("strong", {"className":"up","id":"pullTotal"}, "—")
-        ),
-        h("div", {"className":"metric"},
-          h("span", null, "Estimated drag"),
-          h("strong", {"className":"down","id":"dragTotal"}, "—")
-        ),
-        h("div", {"className":"metric"},
-          h("span", null, "Net contribution"),
-          h("strong", {"id":"netTotal"}, "—")
-        )
-      )
-    ),
-    h("div", {"className":"analytics-grid","id":"pullers-draggers","style":{"marginTop":"14px"}},
-      h("div", {"className":"panel"},
-        h("h3", {"className":"up"}, "Top Pullers"),
-        h("p", {"className":"small muted"}, "Positive estimated impact on the index · ",h("a",{href:"#pulse",className:"link"},"Change index")),
-        h("div", {"className":"table-scroll"},
-          h("table", {"className":"data-table"},
-            h("thead", null,
-              h("tr", null,
-                h("th", null, "Constituent"),
-                h("th", null, "Change %"),
-                h("th", null, "Weight %"),
-                h("th", null, "Impact pts")
-              )
-            ),
-            h("tbody", {"id":"pullList"})
-          )
-        )
-      ),
-      h("div", {"className":"panel"},
-        h("h3", {"className":"down"}, "Top Draggers"),
-        h("p", {"className":"small muted"}, "Negative estimated impact on the index"),
-        h("div", {"className":"table-scroll"},
-          h("table", {"className":"data-table"},
-            h("thead", null,
-              h("tr", null,
-                h("th", null, "Constituent"),
-                h("th", null, "Change %"),
-                h("th", null, "Weight %"),
-                h("th", null, "Impact pts")
-              )
-            ),
-            h("tbody", {"id":"dragList"})
-          )
-        )
-      )
-    ),
-    h("div", {"className":"panel data-input"},
-      h("details", null,
-        h("summary", null, "Load your own index snapshot (CSV)"),
-        h("p", {"className":"small muted"}, "Use your authorized data source. Include all constituents and actual index weights for full breadth coverage. Impact ≈ previous index close × weight% / 100 × stock change% / 100. Corporate actions and weight changes may affect accuracy."),
-        h("div", {"className":"market-controls"},
-          h("label", {"className":"field-inline"},
-            "Previous index close ",
-            h("input", {"type":"number","id":"indexClose","className":"input-dark","min":"0.01","step":"any","placeholder":"e.g. 25000"})
-          ),
-          h("label", {"className":"field-inline"},
-            "Snapshot time ",
-            h("input", {"type":"datetime-local","className":"input-dark","id":"snapshotTime"})
-          )
-        ),
-        h("textarea", {"id":"pulseCsv","aria-label":"Index CSV","placeholder":"symbol,weight_pct,prev_close,last_price"}),
-        h("div", {"className":"market-controls"},
-          h("button", {"className":"btn","id":"runPulse"}, "Calculate snapshot"),
-          h("button", {"className":"btn ghost","id":"demoPulse"}, "Load fictional demo")
-        ),
-        h("p", {"className":"small","id":"pulseError","role":"status"})
-      ),
-      h("p", {"className":"meta-line"}, "Provider snapshot requires licensed data and current index weights. Demo values are invented; imported data are not independently verified.")
-    )
-  );
-}
-
-const algoFrames=["1m","5m","15m","30m","45m","1h","2h","4h","8h","1D","1W","1M"];
-function GeneeLab() {
-  return h("section", {"className":"section","id":"strategy"},
-    h("div", {"className":"heading"},
-      h("div", null,
-        h("span", {"className":"kicker"}, "Systematic research · V10"),
-        h("h2", null, "Quant Algorithm")
-      ),
-      h("div", {"className":"market-controls"},
-        h("select", {"className":"input-dark","id":"strategyAsset","aria-label":"Strategy asset",defaultValue:"BTCUSD"},
-          h("option", {"value":"XAUUSD"}, "Gold · XAU/USD"),
-          h("option", {"value":"BTCUSD"}, "Bitcoin · Delta India BTCUSD perpetual")
-        ),
-        h("select", {"className":"input-dark","id":"strategyTf","aria-label":"Candle interval",defaultValue:"5m"},
-          ...algoFrames.map(tf=>h("option",{key:tf,value:tf},tf==="1M"?"1 month":tf))
-        ),
-        h("span", {"className":"sample-tag","id":"strategySource"}, "DEMO · synthetic candles"),
-        h("button", {"id":"fetchCandles","className":"btn ghost"}, "Fetch selected timeframe"),
-        h("button",{id:"fetchAllGenee",className:"btn",type:"button"},"Fetch all 12 timeframes")
-      )
-    ),
-    h("div", {"className":"row","style":{"flexWrap":"wrap","marginBottom":"12px"}},
-      h("p", {"className":"small muted","id":"candleFeedStatus","role":"status","style":{"margin":0.0}}, "Provider connection requires owner sign-in and API setup. BTC uses Delta India perpetual history after V10 backend update. 45m, 8h and monthly aggregate smaller candles. Fetch all takes about 2 minutes."),
-      h("label", {"className":"field-inline"},
-        h("input", {"type":"checkbox","id":"autoCandles"}),
-        " Auto-refresh selected timeframe (5 min check)"
-      )
-    ),
-    h("style",null,`.genee-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:0 0 16px}.genee-card{cursor:pointer;text-align:left;color:#e7f1ff;background:#13243c;border:1px solid #344c6d;border-radius:12px;padding:16px;width:100%}.genee-card[aria-pressed=true]{border-color:#83bdff;background:#1a3353}.genee-card strong{display:block;font-size:20px;margin:9px 0}.genee-card small{display:block;line-height:1.45;color:#adbed5;overflow-wrap:anywhere}.genee-card .up{color:#38d9a0}.genee-card .down{color:#fa7288}@media(max-width:620px){.genee-cards{grid-template-columns:1fr}}`),
-    h("div",{className:"genee-cards","aria-label":"Timeframe signal cards"},...algoFrames.map(tf=>h("button",{key:tf,id:"geneeCard"+tf,type:"button",className:"genee-card","aria-pressed":tf==="5m",onClick:()=>{const select=document.getElementById("strategyTf");if(select.value!==tf){select.value=tf;select.dispatchEvent(new Event("change",{bubbles:true}))}}},h("span",null,tf==="1M"?"1 month":tf==="1W"?"1 week":tf==="1D"?"1 day":tf.endsWith("h")?tf.slice(0,-1)+" hour(s)":tf.slice(0,-1)+" minutes"),h("strong",{id:"geneeSignal"+tf},"NOT LOADED"),h("small",{id:"geneeMeta"+tf},"Fetch candles to calculate signal.")))),
-    h("div", {"className":"strategy-layout"},
-      h("div", {"className":"panel"},
-        h("div", {"className":"row"},
-          h("div", null,
-            h("h3", {"id":"strategyTitle"}, "Gold / USD"),
-            h("div", {"className":"meta-line","id":"strategyMeta"})
-          ),
-          h("div", {"className":"small"},
-            h("span", {"style":{"color":"#72c3ff"}}, "● Candles"),
-            " · ",
-            h("span", {"style":{"color":"#f5c77b"}}, "● Trend EMA 20/50")
-          )
-        ),
-        h("canvas", {"id":"emaChart","className":"strategy-chart","role":"img","aria-label":"Candlestick chart with Quant Algorithm signals"}),
-        h("div", {"className":"metrics"},
-          h("div", {"className":"metric"},
-            h("span", null, "Latest close"),
-            h("strong", {"id":"emaClose"}, "—")
-          ),
-          h("div", {"className":"metric"},
-            h("span", null, "RSI 14"),
-            h("strong", {"id":"emaValue"}, "—")
-          ),
-          h("div", {"className":"metric"},
-            h("span", null, "Latest candle signal"),
-            h("strong", {"id":"emaSignal"}, "—")
-          )
-        )
-      ),
-      h("div", {"className":"panel"},
-        h("h3", null, "Signal & simulation"),
-        h("div", {"className":"strategy-status","id":"strategyState"}, "—"),
-        h("label",{className:"field-inline"},"Research rule ",h("select",{id:"strategyMode",className:"input-dark",defaultValue:"filtered"},h("option",{value:"filtered"},"SMC-inspired filter"),h("option",{value:"baseline"},"Breakout baseline"))),
-        h("p", {id:"strategyRule","className":"small muted"}, "BUY / SELL: trend and slope, RSI range, recent liquidity sweep, three-candle FVG, 5-bar structure breakout and volatility/cost filter. Otherwise WAIT. Confirmed candle only; hypothetical next-open entry, 1.5 ATR stop and 2R target (1:2 before costs)."),
-        h("p",{className:"small muted",id:"geneePlan"},"No simulated setup."),
-        h("label", {"className":"field-inline"},
-           "Fee + slippage per fill (%) ",
-          h("input", {"type":"number","id":"strategyCost","className":"input-dark","min":"0","max":"10","step":".001","defaultValue":"0.079"})
-        ),
-        h("p",{className:"small muted"},"Default: 0.059% assumed taker fee including GST + 0.020% assumed slippage per fill. Adjust to actual execution costs; not a risk percentage."),
-        h("div", {"className":"metrics"},
-          h("div", {"className":"metric"},
-            h("span", null, "Closed trades"),
-            h("strong", {"id":"tradeCount"}, "—")
-          ),
-          h("div", {"className":"metric"},
-            h("span", null, "Win rate"),
-            h("strong", {"id":"tradeWin"}, "—")
-          ),
-          h("div", {"className":"metric"},
-            h("span", null, "Sum net returns"),
-            h("strong", {"id":"tradeReturn"}, "—")
-          )
-        ),
-        h("div",{className:"metrics",style:{marginTop:"12px"}},...[
-          ["Gross returns","tradeGross"],["Total modeled costs","tradeFees"],["Other rule net (2R)","tradeBaseline"],["Later 30% net","tradeTail"]
-        ].map(([label,id])=>h("div",{className:"metric",key:id},h("span",null,label),h("strong",{id},"—")))),
-        h("p",{id:"strategyEvidence",className:"small muted",role:"status"}),
-        h("p", {"className":"meta-line"}, "Equal notional per trade; returns are summed, not compounded. Stops account for opening gaps; if both target and stop occur in one candle, stop takes precedence. Includes modeled fees/GST and slippage; excludes funding, liquidation and profit taxes. Later 30% trades use the same fixed rules, not a proven independent validation. Open trade excluded. No real orders or profitability guarantee.")
-      )
-    ),
-    h("div", {"className":"panel","style":{"marginTop":"14px"}},
-      h("h3", null, "Recent completed simulated trades"),
-      h("div", {"className":"table-scroll"},
-        h("table", {"className":"data-table"},
-          h("thead", null,
-            h("tr", null,
-              h("th", null, "Side"),
-              h("th", null, "Entry time"),
-              h("th", null, "Entry"),
-              h("th", null, "Exit time"),
-              h("th", null, "Exit"),
-              h("th", null, "Exit reason"),
-              h("th", null, "Net return")
-            )
-          ),
-          h("tbody", {"id":"strategyTrades"})
-        )
-      )
-    ),
-    h("div", {"className":"panel data-input"},
-      h("details", null,
-        h("summary", null, "Load historical OHLC candles (CSV)"),
-        h("p", {"className":"small muted"}, "Use completed, consecutive candles in UTC, oldest to newest, aligned with the chosen interval. Minimum 60 rows. Header: time,open,high,low,close. Example time: 2026-01-01T00:00:00Z. Use data from your authorized provider."),
-        h("input",{id:"strategyCsvFile",type:"file",accept:".csv,text/csv","aria-label":"Upload OHLC CSV"}),
-        h("textarea", {"id":"strategyCsv","aria-label":"Historical OHLC CSV","placeholder":"time,open,high,low,close"}),
-        h("div", {"className":"market-controls"},
-          h("button", {"className":"btn","id":"runStrategy"}, "Run backtest"),
-          h("button", {"className":"btn ghost","id":"demoStrategy"}, "Load synthetic demo")
-        ),
-        h("p", {"className":"small","id":"strategyError","role":"status"})
-      ),
-      h("p", {"className":"meta-line"}, "No automated trading. Provider candles may be delayed or unavailable. Backtest does not establish future performance.")
-    )
-  );
-}
-
-function SmcLab() {
-  return h("section", {"className":"section","id":"smc"},
-    h("div", {"className":"heading"},
-      h("div", null,
-        h("span", {"className":"kicker"}, "Systematic research"),
-        h("h2", null, "Quant SMC Strategy Lab")
-      ),
-      h("div", {"className":"market-controls"},
-        h("span", {"className":"tag"}, "1:2 planned R:R"),
-        h("span", {"className":"sample-tag","id":"smcSource"}, "DEMO · synthetic candles")
-      )
-    ),
-    h("div", {"className":"panel"},
-      h("div", {"className":"row","style":{"flexWrap":"wrap"}},
-        h("div", null,
-          h("h3", {"id":"smcTitle"}, "Gold / USD · 5m"),
-          h("p", {"id":"smcMeta","className":"meta-line"})
-        ),
-        h("a", {"className":"btn ghost","href":"#strategy"}, "Change market or load candles")
-      ),
-      h("div", {"className":"notice","id":"smcState","role":"status"}, "Waiting for candle data."),
-      h("div", {"className":"metrics smc-metrics"},
-        h("div", {"className":"metric"},
-          h("span", null, "Closed trades"),
-          h("strong", {"id":"smcCount"}, "—")
-        ),
-        h("div", {"className":"metric"},
-          h("span", null, "Net win rate"),
-          h("strong", {"id":"smcWin"}, "—")
-        ),
-        h("div", {"className":"metric"},
-          h("span", null, "Net total R"),
-          h("strong", {"id":"smcNet"}, "—")
-        ),
-        h("div", {"className":"metric"},
-          h("span", null, "Avg net R / trade"),
-          h("strong", {"id":"smcAvg"}, "—")
-        ),
-        h("div", {"className":"metric"},
-          h("span", null, "Max drawdown (closed R)"),
-          h("strong", {"id":"smcDD"}, "—")
-        ),
-        h("div", {"className":"metric"},
-          h("span", null, "Last 30% win rate"),
-          h("strong", {"id":"smcTailWin"}, "—")
-        )
-      ),
-      h("div", {"className":"notice","id":"smcQuality"}),
-      h("p", {"className":"meta-line"}, "Same completed candles and cost per fill as Quant Algorithm. Fixed rules; no parameter fitting. Last 30% = later-period trades classified by entry time, not independent proof of performance. R is each trade's initial stop distance; no leverage or live orders.")
-    ),
-    h("div", {"className":"analytics-grid","style":{"marginTop":"14px"}},
-      h("div", {"className":"panel"},
-        h("h3", null, "SMC setup sequence"),
-        h("div", {"className":"smc-step"},
-          h("b", null, "1"),
-          h("div", null,
-            h("strong", null, "Liquidity sweep"),
-            h("p", null, "Wick crosses a confirmed swing low or high and closes back inside.")
-          )
-        ),
-        h("div", {"className":"smc-step"},
-          h("b", null, "2"),
-          h("div", null,
-            h("strong", null, "Market Structure Shift (MSS)"),
-            h("p", null, "Close breaks the opposite confirmed swing, followed by a directional three-candle FVG.")
-          )
-        ),
-        h("div", {"className":"smc-step"},
-          h("b", null, "3"),
-          h("div", null,
-            h("strong", null, "Fair Value Gap retest"),
-            h("p", null, "A later candle touches the gap and closes beyond its midpoint in the setup direction. Simulated entry at the following open.")
-          )
-        ),
-        h("div", {"className":"smc-step"},
-          h("b", null, "4"),
-          h("div", null,
-            h("strong", null, "Fixed 1:2 exit plan"),
-            h("p", null, "Stop beyond sweep extreme, with 0.10× prior ATR buffer. Target is four initial risk distances from entry.")
-          )
-        )
-      ),
-      h("div", {"className":"panel"},
-        h("h3", null, "Latest setup / position"),
-        h("div", {"className":"strategy-status","id":"smcSide"}, "Waiting"),
-        h("div", {"className":"metrics"},
-          h("div", {"className":"metric"},
-            h("span", null, "Simulated entry"),
-            h("strong", {"id":"smcEntry"}, "—")
-          ),
-          h("div", {"className":"metric"},
-            h("span", null, "Stop loss"),
-            h("strong", {"id":"smcStop"}, "—")
-          ),
-          h("div", {"className":"metric"},
-            h("span", null, "Target"),
-            h("strong", {"id":"smcTarget"}, "—")
-          )
-        ),
-        h("p", {"id":"smcDetail","className":"small muted"}),
-        h("p", {"className":"meta-line"}, "Swings require two candles on each side; confirmed only after the two following candles finish. Setups expire 12 bars after sweep. FVG must form at MSS or within three bars. Risk distance limited to 0.25–4× prior ATR. If both stop and target touch within a bar, stop first. Adverse opening gaps can lose more than 1R.")
-      )
-    ),
-    h("div", {"className":"panel","style":{"marginTop":"14px"}},
-      h("h3", null, "Recent completed SMC trades"),
-      h("div", {"className":"table-scroll"},
-        h("table", {"className":"data-table"},
-          h("thead", null,
-            h("tr", null,
-              h("th", null, "Direction"),
-              h("th", null, "Entry UTC"),
-              h("th", null, "Entry"),
-              h("th", null, "Stop"),
-              h("th", null, "Target"),
-              h("th", null, "Exit"),
-              h("th", null, "Reason"),
-              h("th", null, "Net R")
-            )
-          ),
-          h("tbody", {"id":"smcTrades"})
-        )
-      ),
-      h("p", {"className":"meta-line"}, "Target and stop are gross price distances. Fees, adverse gaps and spreads can reduce realized reward/risk. Open trades excluded. Research simulation only.")
-    )
-  );
-}
-
-function ResearchTools() {
-  return h("section",{className:"section",id:"tools"},
-    h("div",{className:"heading"},h("h2",null,"Popular Tools")),
-    h("div",{className:"tools"},...popularTools.map(([id,label,desc])=>h("article",{className:"panel",key:id},h("h3",null,label),h("p",null,desc),h("a",{href:"#"+id,className:"btn ghost"},"Open "+label))))
-  );
-}
-function Scanner() {
-  return h("section",{className:"section",id:"scanner"},
-    h("div",{className:"heading"},h("h2",null,"Quant Scanner"),h("span",{className:"tag"},"Loaded data")),
-    h("div",{className:"panel"},
-      h("div",{className:"market-controls"},
-        h("label",{className:"field-inline"},"Universe",h("select",{id:"scannerUniverse",className:"input-dark"},h("option",{value:"private"},"Private NSE/BSE watchlist"),h("option",{value:"index"},"Selected index constituents"),h("option",{value:"momentum"},"Loaded candle instruments"))),
-        h("input",{id:"scannerSearch",className:"input-dark",placeholder:"Search symbol","aria-label":"Search scanner symbols"}),
-        h("label",{className:"field-inline"},"Filter",h("select",{id:"scannerFilter",className:"input-dark"},...["All","Advancing","Declining","Unchanged","Bullish score","Bearish score","Golden zone"].map((n,i)=>h("option",{key:n,value:String(i)},n)))),
-        h("label",{className:"field-inline"},"Sort",h("select",{id:"scannerSort",className:"input-dark"},...["Top gainers","Top losers","Strongest move","Highest rating","Lowest rating"].map((n,i)=>h("option",{key:n,value:String(i)},n))))
-      ),
-      h("p",{className:"small muted",id:"scannerSource",role:"status"}),
-      h("div",{className:"table-scroll"},h("table",{className:"data-table"},h("thead",null,h("tr",null,...["Symbol","Last price","Change %","Rating","Source / time","Open"].map(n=>h("th",{key:n},n)))),h("tbody",{id:"scannerRows"}))),
-      h("p",{className:"small muted"},"Index changes use the selected snapshot's previous close. Candle changes compare the last two completed candles. Demo and imported data are labeled; no real-time scan of all NSE stocks."),
-      h("div",{className:"actions"},h("a",{href:"#pulse",className:"btn ghost"},"Load index data"),h("a",{href:"#strategy",className:"btn ghost"},"Fetch candles"),h("a",{href:"#quantMeter",className:"btn ghost"},"Import stock candles"))
-    )
-  );
-}
-function Portfolio() {
-  const field=(id,label,props={})=>h("label",{className:"field-inline",style:{flex:"1 1 145px",display:"grid",gap:"5px"}},label,h("input",{id,className:"input-dark",required:true,...props}));
-  return h("section",{className:"section",id:"portfolio"},
-    h("div",{className:"heading"},h("h2",null,"Quant Portfolio"),h("span",{className:"tag"},"Manual holdings")),
-    h("div",{className:"panel"},
-      h("p",{className:"small muted",style:{marginTop:0}},"Track holdings on this browser. Enter your quantities, average cost and latest price manually. No broker holdings connection; matching INR holdings can temporarily use the loaded private quote snapshot."),
-      h("form",{id:"portfolioForm"},h("div",{className:"market-controls"},
-        field("pfSymbol","Symbol",{type:"text",maxLength:30,placeholder:"NSE:RELIANCE"}),
-        h("label",{className:"field-inline",style:{flex:"0 1 105px",display:"grid",gap:"5px"}},"Currency",h("select",{id:"pfCurrency",className:"input-dark"},h("option",null,"INR"),h("option",null,"USD"))),
-        field("pfQty","Quantity",{type:"number",min:"0.00000001",step:"any",placeholder:"10"}),
-        field("pfAvg","Average buy price",{type:"number",min:"0.00000001",step:"any",placeholder:"1000"}),
-        field("pfLast","Current price",{type:"number",min:0,step:"any",placeholder:"1050"})
-      ),
-      h("div",{className:"actions",style:{marginTop:"14px"}},h("button",{className:"btn",id:"pfSave",type:"submit"},"Add holding"),h("button",{className:"btn ghost",id:"pfCancel",type:"button",hidden:true},"Cancel edit")),
-      h("p",{id:"pfStatus",className:"small",role:"status"})),
-      h("div",{className:"actions"},h("button",{id:"pfPrivatePrices",className:"btn ghost",type:"button"},"Use loaded private quotes"),h("span",{id:"pfPrivateInfo",className:"small muted"},"Manual prices")),
-      h("div",{id:"pfTotals",className:"tools",style:{marginBottom:"15px"}}),
-      h("div",{className:"table-scroll"},h("table",{className:"data-table"},h("thead",null,h("tr",null,...["Symbol / currency","Quantity","Avg cost","Current","Invested","Value","P&L","P&L %","Actions"].map(n=>h("th",{key:n},n)))),h("tbody",{id:"pfRows"}))),
-      h("p",{className:"small muted"},"Unrealized P&L excludes fees and taxes. INR and USD totals are kept separate; no FX conversion. Browser storage is visible to anyone with access to this browser profile.")
-    )
-  );
-}
-
-function Academy() {
-  return h("section", {"className":"section","id":"academy"},
-    h("div", {"className":"heading"},
-      h("div", null,
-        h("span", {"className":"kicker"}, "Trading education"),
-        h("h2", null, "Quant Academy")
-      )
-    ),
-    h("div", {"className":"lesson-grid"},
-      h("article", {"className":"panel"},
-        h("h3", null, "Market foundations"),
-        h("p", null, "Learn how equities, futures, options and forex differ."),
-        h("button", {"className":"btn ghost lesson","data-lesson":"0"}, "Read lesson")
-      ),
-      h("article", {"className":"panel"},
-        h("h3", null, "Technical analysis"),
-        h("p", null, "Understand candlesticks, trends and moving averages."),
-        h("button", {"className":"btn ghost lesson","data-lesson":"1"}, "Read lesson")
-      ),
-      h("article", {"className":"panel"},
-        h("h3", null, "Risk management"),
-        h("p", null, "Understand leverage, drawdowns and trade journaling."),
-        h("button", {"className":"btn ghost lesson","data-lesson":"2"}, "Read lesson")
-      )
-    )
-  );
-}
-
-function ContactSupport() {
-  return h("section", {id:"support","aria-labelledby":"supportHeading",style:{
-    margin:"24px 0 32px",padding:"clamp(24px,5vw,55px)",borderRadius:"18px",
-    border:"1px solid #2a5360",background:"radial-gradient(ellipse at 95% 0%, #164f51 0%, transparent 55%), linear-gradient(130deg, #101d32, #102b36)"
-  }},
-    h("div", {style:{display:"flex",alignItems:"center",justifyContent:"space-between",flexWrap:"wrap",gap:"28px"}},
-      h("div", {style:{flex:"1 1 320px",minWidth:0}},
-        h("span", {style:{color:"#77e4bd",fontSize:"13px",fontWeight:700}}, "Contact & support"),
-        h("h2", {id:"supportHeading",style:{fontSize:"clamp(26px,3.6vw,42px)",lineHeight:1.15,margin:"9px 0 12px"}}, "Have questions about Quant Capital?"),
-        h("p", {style:{color:"#bdcedf",maxWidth:"540px",margin:0}}, "Contact us on WhatsApp for help with the platform, features and educational resources.")
-      ),
-      h("div", {style:{flex:"0 1 290px",maxWidth:"100%"}},
-        h("a", {href:"https://wa.me/919835544249",target:"_blank",rel:"noopener noreferrer",
-          "aria-label":"Chat on WhatsApp at +91 98355 44249",
-          style:{display:"flex",alignItems:"center",justifyContent:"center",flexWrap:"wrap",gap:"10px",background:"#25d366",color:"#062a19",borderRadius:"10px",padding:"14px 18px",fontWeight:750,textAlign:"center",boxShadow:"0 8px 25px #061a2633"}},
-          h("span", {"aria-hidden":"true",style:{fontSize:"20px"}}, "✆"), "Chat on WhatsApp"
-        ),
-        h("p", {style:{color:"#c3d9df",textAlign:"center",fontSize:"15px",margin:"10px 0 0"}}, "+91 98355 44249")
-      )
-    )
-  );
-}
-
-// Original product animation; intentionally illustrative, not a market feed.
-const proPreviewBars=[
- [24,38,20,44],[38,32,29,47],[32,40,25,45],[40,54,35,61],
- [54,47,43,62],[47,59,42,67],[59,68,53,74],[68,61,57,77],
- [61,50,46,70],[50,58,45,64],[58,70,50,75],[70,66,60,78],
- [66,79,62,85],[79,74,69,87],[74,86,70,94],[86,81,75,95]
-];
-function ProAlgoPreview(){
-  const [paused,setPaused]=React.useState(false);
-  const [visible,setVisible]=React.useState(false);
-  React.useEffect(()=>{
-    const el=document.getElementById("proAlgoPreview");
-    if(!el||typeof IntersectionObserver==="undefined"){setVisible(true);return;}
-    const observer=new IntersectionObserver(entries=>{
-      if(entries.some(e=>e.isIntersecting)){setVisible(true);observer.disconnect();}
-    },{threshold:.2});
-    observer.observe(el);return ()=>observer.disconnect();
-  },[]);
-  return h("figure",{id:"proAlgoPreview",className:"qa-preview"+(visible?" qa-preview-visible":"")+(paused?" qa-preview-paused":"")},
-    h("div",{className:"qa-preview-head"},
-      h("strong",null,"Indicator preview"),
-      h("button",{type:"button",className:"qa-motion-control","aria-pressed":paused,onClick:()=>setPaused(v=>!v)},paused?"Play animation":"Pause animation")
-    ),
-    h("div",{className:"qa-chart",role:"img","aria-label":"Illustrative green and red candlesticks with example BUY and SELL signal labels. Not actual market data."},
-      h("div",{className:"qa-chart-sweep","aria-hidden":"true"}),
-      ...proPreviewBars.map(([open,close,low,high],i)=>{
-        const color=close>=open?"#56e3b5":"#f57b8e",lo=Math.min(open,close),height=Math.abs(close-open);
-        return h("div",{key:i,className:"qa-demo-candle","aria-hidden":"true",style:{left:(4+i*6.1)+"%",color,animationDelay:(i*.055)+"s"}},
-          h("i",{className:"qa-wick",style:{bottom:low+"%",height:(high-low)+"%"}}),
-          h("i",{className:"qa-body",style:{bottom:lo+"%",height:height+"%"}})
-        );
-      }),
-      h("span",{className:"qa-chart-tag buy","aria-hidden":"true"},"BUY"),
-      h("span",{className:"qa-chart-tag sell","aria-hidden":"true"},"SELL")
-    ),
-    h("figcaption",null,"Illustrative animation · Not live data or trading performance.")
-  );
-}
-function FounderProfile(){
-  return h("section",{id:"founder",className:"qct-founder","aria-labelledby":"founderHeading"},
-    h("style",null,`
-      .qct-founder{display:grid;grid-template-columns:minmax(0,.72fr) minmax(0,1.28fr);gap:clamp(24px,5vw,64px);padding:clamp(24px,5vw,52px);margin:42px 0 28px;border-radius:22px;border:1px solid #2a405c;background:linear-gradient(125deg,#0d1c30,#132744 70%,#10283a);align-items:center}
-      .qct-founder-identity{min-height:248px;display:grid;place-items:center;position:relative;isolation:isolate;overflow:hidden;border-radius:16px;background:radial-gradient(ellipse at center,#3765a644,transparent 70%),#0a1628;border:1px solid #35506d}
-      .qct-founder-identity:before,.qct-founder-identity:after{content:"";position:absolute;z-index:-1;width:210px;height:210px;border:1px solid #628ed64d;border-radius:25%;transform:rotate(26deg)}.qct-founder-identity:after{width:270px;height:270px;transform:rotate(-20deg);border-color:#6bd3dd20}
-      .qct-founder-monogram{font-size:clamp(3.5rem,8vw,6rem);font-weight:800;letter-spacing:-.09em;color:#d9eaff;text-shadow:0 10px 40px #4392ed55}
-      .qct-founder-copy{min-width:0}.qct-founder-copy h2{font-size:clamp(1.9rem,4vw,3.6rem);line-height:1.07;letter-spacing:-.045em;margin:9px 0 12px;color:#eff6ff;overflow-wrap:anywhere}
-      .qct-founder-role{margin:0;font-size:clamp(15px,2vw,19px);font-weight:750;color:#80c0fa}.qct-founder-copy p:not(.qct-founder-role){color:#c0cee1;line-height:1.7;max-width:670px}
-      .qct-founder-vision{margin:20px 0 0;padding:16px 0 0;border-top:1px solid #34506b}.qct-founder-vision strong{color:#f0f6ff;font-size:17px}
-      @media(max-width:750px){.qct-founder{grid-template-columns:1fr}.qct-founder-identity{min-height:200px}}
-    `),
-    h("div",{className:"qct-founder-identity","aria-hidden":"true"},h("span",{className:"qct-founder-monogram"},"SC")),
-    h("div",{className:"qct-founder-copy"},
-      h("span",{className:"kicker"},"Meet our founder"),
-      h("h2",{id:"founderHeading"},"Subham Kumar Chaudhary"),
-      h("p",{className:"qct-founder-role"},"Founder & CEO · Quant Capital Technology"),
-      h("p",null,"With a background in computer science and independent market research, Subham Kumar Chaudhary is building Quant Capital Technology to make market analytics more accessible and easier to understand."),
-      h("div",{className:"qct-founder-vision"},h("strong",null,"Our vision"),h("p",null,"Bring systematic research, market intelligence and practical trading education together in one platform, with a focus on clarity, transparency and disciplined analysis."))
-    )
-  );
-}
-
-function QuantAlgoPro(){
-  const [username,setUsername]=React.useState("");
-  const valid=/^[A-Za-z0-9_.-]{1,40}$/.test(username.trim());
-  // Launch remains disabled until owner provides an approved hosted checkout.
-  const checkoutURL=""; 
-  const checkoutReady=/^https:\/\//.test(checkoutURL);
-  const request=()=>{if(!valid)return;const message="Hello Quant Capital, I am interested in Quant Algo at ₹9,999/month. My TradingView username: "+username.trim()+". Please confirm availability and subscription terms before payment.";window.open("https://wa.me/919835544249?text="+encodeURIComponent(message),"_blank","noopener,noreferrer");};
-  return h("section",{id:"quant-algo",className:"qa-pro"},
-    h("style",null,`
-      .qa-pro{margin:48px 0;padding:36px;border:1px solid #355478;border-radius:24px;background:radial-gradient(ellipse at 15% 0%,#1a3558,#0b1526 65%);display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,.85fr);gap:32px;align-items:center;position:relative;isolation:isolate;overflow:hidden}
-      .qa-pro:before{content:"";position:absolute;inset:-45%;background:radial-gradient(ellipse at 70% 36%,#2873b833,transparent 45%),radial-gradient(ellipse at 20% 60%,#226b7733,transparent 40%);z-index:-1;pointer-events:none;animation:qaAmbient 4s ease-out both}
-      @keyframes qaAmbient{to{transform:translate(4%,-3%) scale(1.05)}}
-      .qa-pro h2{margin:8px 0 12px;font-size:clamp(2.4rem,5vw,4.2rem);letter-spacing:-.055em;line-height:1.05}
-      .qa-pro h2 span{color:#94c6ff;background:linear-gradient(105deg,#78b9ff,#b9efff,#68d9dd);background-size:200% 100%;background-clip:text;-webkit-background-clip:text;-webkit-text-fill-color:transparent;animation:qaTitle 4s ease-out both}@keyframes qaTitle{to{background-position:100% 50%}}.qa-pro .qa-sub{font-size:18px;color:#c0d2e9;max-width:540px}
-      .qa-pro .qa-feature-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:24px 0}.qa-pro .qa-feature{border-top:1px solid #32475e;padding:14px 0;color:#adc2dc;font-size:13px}.qa-feature strong{display:block;font-size:16px;color:#edf4ff;margin-bottom:4px}
-      .qa-pro .qa-price{background:#101e32;border:1px solid #3e608a;border-radius:18px;padding:25px;box-shadow:0 12px 35px #0003}
-      .qa-pro .qa-price h3{margin:0 0 8px;font-size:18px}.qa-pro .qa-amount{font-size:clamp(2.2rem,4vw,3.2rem);font-weight:800;letter-spacing:-.055em;line-height:1.2}.qa-pro .qa-price small{font-size:13px;color:#abc0d9;letter-spacing:0;font-weight:400}
-      .qa-pro .qa-price input{width:100%}.qa-pro .qa-price button{width:100%;margin-top:8px}.qa-pro .qa-price p{font-size:13px;color:#b1c3d9}.qa-pro .qa-steps{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:13px;color:#91b6e6}
-      .qa-preview{margin:18px 0 24px;background:#0a1527;border:1px solid #36506d;border-radius:13px;overflow:hidden;min-width:0;box-shadow:0 10px 30px #0004}
-      .qa-preview-head{display:flex;align-items:center;justify-content:space-between;padding:10px 12px;gap:8px;flex-wrap:wrap;font-size:12px;color:#dae9fb}
-      .qa-motion-control{font-size:11px;color:#a5c7ee;background:#17283e;border:1px solid #405771;border-radius:6px;padding:5px 8px;cursor:pointer}
-      .qa-chart{position:relative;height:152px;overflow:hidden;border-block:1px solid #263d58;background:repeating-linear-gradient(0deg,transparent 0,transparent 36px,#44678f2d 37px,#44678f2d 38px),repeating-linear-gradient(90deg,transparent 0,transparent 47px,#44678f20 48px,#44678f20 49px),#0a1729;margin:0 10px}
-      .qa-demo-candle{position:absolute;top:5px;bottom:5px;width:3.7%;color:#56e3b5;transform-origin:50% 100%}.qa-preview-visible .qa-demo-candle{animation:qaCandleIn .55s cubic-bezier(.22,.7,.35,1) both}
-      .qa-wick{position:absolute;width:1px;left:50%;background:currentColor}.qa-body{position:absolute;width:100%;background:currentColor;border-radius:2px;min-height:3px;box-shadow:0 0 12px currentColor}
-      .qa-chart-tag{position:absolute;padding:3px 5px;border-radius:4px;font-weight:800;font-size:10px;letter-spacing:.04em}.qa-chart-tag.buy{left:14%;bottom:18%;background:#0c664e;color:#d9fff1}.qa-chart-tag.sell{left:48%;top:20%;background:#813b50;color:#ffe1e8}
-      .qa-chart-sweep{position:absolute;inset:0 auto 0 0;width:12%;background:linear-gradient(90deg,transparent,#65bbff20,transparent);border-right:1px solid #68c6ff50;opacity:0;pointer-events:none}
-      .qa-preview-visible .qa-chart-sweep{animation:qaScan 5s linear infinite}
-      .qa-preview figcaption{padding:9px 12px;color:#aebfd4;font-size:11px}
-      @keyframes qaCandleIn{from{transform:scaleY(.2);opacity:.15}to{transform:scaleY(1);opacity:1}}
-      @keyframes qaScan{0%{transform:translateX(-100%);opacity:0}12%{opacity:1}88%{opacity:1}100%{transform:translateX(835%);opacity:0}}
-      .qa-preview-paused .qa-demo-candle,.qa-preview-paused .qa-chart-sweep{animation-play-state:paused!important}
-      @media(prefers-reduced-motion:reduce){.qa-pro:before,.qa-pro h2 span,.qa-preview .qa-demo-candle,.qa-preview .qa-chart-sweep{animation:none!important}.qa-motion-control{display:none}}
-      @media(max-width:760px){.qa-pro{grid-template-columns:1fr;padding:20px}.qa-pro .qa-feature-grid{grid-template-columns:1fr}.qa-pro .qa-price{padding:18px}}
-    `),
-    h("div",null,h("span",{className:"kicker"},"TradingView indicator"),
-      h("h2",null,"Quant ",h("span",null,"Algo")),
-      h("p",{className:"qa-sub"},"A rules-based chart overlay for identifying trend continuation setups with liquidity sweeps, momentum and volatility filters."),
-      h(ProAlgoPreview),
-      h("div",{className:"qa-feature-grid"},
-        ...[["BUY / SELL markers","Signals confirmed at candle close, not forecasts."],["Liquidity & momentum","34/89 EMA trend, sweep, RSI and breakout."],["1:2 planned R:R","ATR-based reference stop and target."],["Chart alerts","Works on standard OHLC chart timeframes."]].map(([title,desc])=>h("div",{key:title,className:"qa-feature"},h("strong",null,title),desc))
-      ),
-      h("div",{className:"qa-steps"},"Request access",h("span",{"aria-hidden":true},"→"),"Verified purchase",h("span",{"aria-hidden":true},"→"),"TradingView invitation"),
-      h("p",{className:"small muted"},"Independent research tool; no automatic orders or guaranteed return. TradingView account and chart data are separate.")
-    ),
-    h("div",{className:"qa-price"},h("h3",null,"Monthly access"),h("div",{className:"qa-amount"},"₹9,999 ",h("small",null,"/ month")),
-      h("p",null,checkoutReady?"Checkout available. Access is granted after verified payment.":"Planned price. Enrollment is not open yet; payments are not being collected."),
-      h("form",{onSubmit:e=>{e.preventDefault();request();}},
-        h("label",{className:"field"},"TradingView username",h("input",{type:"text",value:username,onChange:e=>setUsername(e.target.value),required:true,maxLength:40,placeholder:"Your TradingView username",autoComplete:"off",pattern:"[A-Za-z0-9_.-]{1,40}"})),
-        h("button",{type:"submit",className:"btn",disabled:!valid},"Request access on WhatsApp")
-      ),
-      checkoutReady?h("a",{className:"btn ghost",href:checkoutURL,target:"_blank",rel:"noopener noreferrer"},"Open secure checkout"):null,
-      h("p",null,"Do not share your TradingView password. Subscription terms and availability must be confirmed before purchase.")
-    )
-  );
-}
-function Footer() {
-  return h("footer", {"className":"foot"},
-    h("div", {"className":"row"},
-      h("strong", null, "Quant Capital Technology"),
-      h("a", {"href":"#founder","className":"link"}, "Our founder"),
-      h("a", {"href":"#home","className":"link"}, "Back to top")
-    ),
-    h("p", null, "Research and educational website prototype. Market widgets are third-party content; availability and delay vary by exchange. No brokerage or investment advisory services are offered.")
-  );
-}
-
-function AccountDialog() {
-  return h("dialog", {"id":"authDialog"},
-    h("div", {"className":"row"},
-      h("h3", {"id":"authHeading"}, "Sign in"),
-      h("button", {"className":"close","aria-label":"Close sign-in dialog","id":"closeAuth"}, "×")
-    ),
-    h("div", {"id":"authStatus","role":"status","className":"small muted"}),
-    h("form", {"id":"authForm"},
-      h("label", {"className":"field","id":"emailField"},
-        "Email",
-        h("input", {"id":"email","type":"email","autoComplete":"email","required":true,"placeholder":"name@example.com"})
-      ),
-      h("label", {"className":"field","id":"passField"},
-        "Password",
-        h("input", {"id":"password","type":"password","autoComplete":"current-password","required":true,"minLength":"8","placeholder":"At least 8 characters"})
-      ),
-      h("div", {"className":"form-actions"},
-        h("button", {"type":"submit","className":"btn","id":"submitAuth"}, "Sign in"),
-        h("button", {"type":"button","id":"googleBtn","className":"btn ghost"}, "Continue with Google"),
-        h("button", {"type":"button","id":"switchAuth","className":"subtle"}, "Create an account"),
-        h("button", {"type":"button","id":"resetBtn","className":"subtle"}, "Forgot password?")
-      )
-    ),
-    h("style",null,`
-      #authDialog.qct-account-drawer{position:fixed;inset:12px 12px 12px auto;margin:0;width:min(470px,calc(100% - 24px));height:calc(100dvh - 24px);max-height:calc(100dvh - 24px);max-width:none;padding:24px;border:1px solid #344c70;border-radius:20px;background:#0d182a;box-shadow:-12px 0 70px #0009;overflow-y:auto}
-      #authDialog.qct-account-drawer[open]{display:flex;flex-direction:column;animation:qctDrawerIn .24s ease-out}
-      @keyframes qctDrawerIn{from{opacity:0;transform:translateX(26px)}to{opacity:1;transform:translateX(0)}}
-      @media(prefers-reduced-motion:reduce){#authDialog.qct-account-drawer[open]{animation:none}}
-      #accountPanel:not([hidden]){display:flex;flex-direction:column;flex:1;gap:20px}
-      .qct-account-identity{display:flex;gap:14px;align-items:center;background:#172b47;border:1px solid #304c70;border-radius:14px;padding:18px;margin-top:12px}
-      .qct-avatar{display:grid;place-items:center;flex:none;width:54px;height:54px;border-radius:15px;background:#376dc7;color:white;font-size:21px;font-weight:800}
-      .qct-account-identity strong{display:block;font-size:20px;overflow-wrap:anywhere}.qct-account-identity small{display:block;color:#b3c4dc;overflow-wrap:anywhere}
-      .qct-account-nav{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-      .qct-account-nav button{min-width:0;cursor:pointer;display:flex;gap:9px;align-items:center;text-align:left;font:inherit;font-size:13px;font-weight:650;padding:12px 10px;color:#dce8fa;background:#111f34;border:1px solid #2c405d;border-radius:9px}
-      .qct-account-nav button[aria-pressed=true]{background:#23456c;border-color:#75adff;color:#fff}.qct-account-icon{font-size:19px;color:#8bbaff;flex:none}
-      .qct-account-detail{padding:18px;border:1px solid #2b4263;border-radius:14px;background:#101e33}.qct-account-detail h4{margin:0 0 12px;font-size:17px}
-      .qct-account-detail .field{margin-bottom:12px}.qct-account-detail select,.qct-account-detail input{width:100%;min-width:0}.qct-account-detail p{overflow-wrap:anywhere}
-      .qct-account-bottom{margin-top:auto;padding-top:16px;border-top:1px solid #2d405a;display:flex;justify-content:flex-end}
-      #signOutBtn{border-color:#73505c;color:#ffb0ba;background:#291e2d}
-      #authDialog [hidden]{display:none!important}
-      @media(max-width:420px){#authDialog.qct-account-drawer{padding:16px}.qct-account-nav button{padding:10px 8px}.qct-account-icon{font-size:15px}}
-    `),
-    h("div", {"id":"accountPanel","hidden":true},
-      h("div",{className:"qct-account-identity"},
-        h("div",{className:"qct-avatar",id:"accountInitials","aria-hidden":true},"Q"),
-        h("div",{style:{minWidth:0}},h("strong",{id:"accountGreeting"},"Your account"),h("small",{id:"accountEmail"}))
-      ),
-      h("nav",{className:"qct-account-nav","aria-label":"Account sections"},
-        ...[["profile","◎","My Profile"],["preferences","⚙","Trading Preferences"],["billing","▤","Billing History"],["partner","◇","Partner Program"],["youtube","▶","YouTube Channel"],["telegram","➤","Telegram Alerts"]].map(([id,icon,label])=>h("button",{type:"button",key:id,"data-account-tab":id,"aria-pressed":id==="profile","aria-controls":"accountDetail"+id},h("span",{className:"qct-account-icon","aria-hidden":true},icon),label))
-      ),
-      h("section",{id:"accountDetailprofile",className:"qct-account-detail","data-account-detail":"profile"},
-        h("h4",null,"Profile details"),
-        h("form",{id:"accountProfileForm"},
-          h("label",{className:"field"},"Display name",h("input",{id:"accountName",type:"text",required:true,maxLength:80,autoComplete:"name"})),
-          h("p",{className:"muted small"},"Your sign-in email is shown above."),
-          h("button",{id:"saveAccountProfile",className:"btn",type:"submit"},"Save profile")
-        )
-      ),
-      h("section",{id:"accountDetailpreferences",className:"qct-account-detail","data-account-detail":"preferences",hidden:true},
-        h("h4",null,"Quant Algorithm preferences"),
-        h("form",{id:"accountPrefsForm"},
-          h("label",{className:"field"},"Preferred instrument",h("select",{id:"prefAsset",className:"input-dark"},h("option",{value:"BTCUSD"},"Bitcoin · BTCUSD"),h("option",{value:"XAUUSD"},"Gold · XAUUSD"))),
-          h("label",{className:"field"},"Default timeframe",h("select",{id:"prefTf",className:"input-dark"},...algoFrames.map(tf=>h("option",{key:tf,value:tf},tf)))),
-          h("label",{className:"field"},"Research rule",h("select",{id:"prefMode",className:"input-dark"},h("option",{value:"filtered"},"SMC-inspired filter"),h("option",{value:"baseline"},"Breakout baseline"))),
-          h("label",{className:"field"},"Model cost per fill (%)",h("input",{id:"prefCost",type:"number",min:0,max:10,step:0.001,required:true})),
-          h("p",{className:"small muted"},"Risk/reward stays 1:2. Saving applies these settings to the research simulator only."),
-          h("button",{id:"saveAccountPrefs",className:"btn",type:"submit"},"Save & apply")
-        )
-      ),
-      h("section",{id:"accountDetailbilling",className:"qct-account-detail","data-account-detail":"billing",hidden:true},h("h4",null,"Billing history"),h("p",{className:"muted"},"Billing is not connected yet. Invoices and payment history will appear here once a payment service is configured.")),
-      h("section",{id:"accountDetailpartner",className:"qct-account-detail","data-account-detail":"partner",hidden:true},h("h4",null,"Partner program"),h("p",{className:"muted"},"The partner program has not launched. Contact Quant Capital to enquire."),h("a",{className:"btn ghost",href:"https://wa.me/919835544249",target:"_blank",rel:"noopener noreferrer"},"Contact support")),
-      ...[["youtube","YouTube channel"],["telegram","Telegram alerts"]].map(([id,title])=>h("section",{key:id,id:"accountDetail"+id,className:"qct-account-detail","data-account-detail":id,hidden:true},h("h4",null,title),h("p",{id:"accountCommunity"+id,className:"muted"},"Official link has not been configured yet."),h("a",{id:"accountLink"+id,className:"btn ghost",target:"_blank",rel:"noopener noreferrer",hidden:true},"Open "+title))),
-      h("div",{className:"qct-account-bottom"},h("button", {className:"btn ghost",id:"signOutBtn",type:"button"}, "Sign out"))
-    )
-  );
-}
-
-function LessonDialog() {
-  return h("dialog", {"id":"lessonDialog"},
-    h("div", {"className":"row"},
-      h("h3", {"id":"lessonTitle"}),
-      h("button", {"className":"close","id":"closeLesson","aria-label":"Close lesson"}, "×")
-    ),
-    h("p", {"id":"lessonText"})
-  );
-}
-
-function App() {
-  React.useEffect(() => {
-    try { window.startQuantDashboard(); }
-    catch (error) {
-      console.error("Dashboard setup failed", error);
-      const notice = document.getElementById("startupError");
-      notice.hidden = false;
-      notice.textContent = "Dashboard could not initialize. Reload the page or check the browser console.";
-    }
-  }, []);
-  return h(React.Fragment, null,
-    h(Navigation), h(MarketTicker), h(Hero),
-    h("p", {id:"startupError",role:"alert",className:"notice",hidden:true}),
-    h("main",{className:"wrap"},h(MarketCoverage), h(IndianMarkets), h(MarketTerminal), h(MarketPulse), h(GeneeLab), h(QuantAlgoPro), h(SmcLab), h(ResearchTools), h(Scanner), h(Portfolio), h(Academy), h(FounderProfile), h(ContactSupport), h(Footer)),
-    h(AccountDialog), h(LessonDialog)
-  );
-}
-ReactDOM.createRoot(document.getElementById("root")).render(h(App));
-})();
+$('optionSymbol').onchange=()=>{importedOi=null;renderOi()};
+$('optionScenario').onchange=renderOi;
+$('resetOption').onclick=()=>{importedOi=null;$('optionScenario').value='balanced';renderOi()};
+$('optionCsv').onchange=async e=>{try{const file=e.target.files[0];if(!file)return;if(file.size>2e6)throw Error('Use a CSV under 2 MB.');const symbol=$('optionSymbol').value;const parsed=parseOi(await file.text());if(symbol!==$('optionSymbol').value)throw Error('Underlying changed during import; retry.');importedOi=parsed;importFileName=file.name;renderOi()}catch(err){$('optionNote').textContent='Import failed: '+err.message+' · existing snapshot retained.'}finally{e.target.value=''}};
+renderOi();
+$('myHoldings').onclick=()=>{$('account').close()};
+$('myPlan').onclick=()=>{$('account').close()};
